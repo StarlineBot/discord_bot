@@ -12,9 +12,11 @@ test('캐릭터별 사람 수(로그인·비로그인 구분, 기본 목소리 �
     { s: S({ pack: '조용한 여성' }), guest: false },
     { s: S({ pack: '' }), guest: true },
     { s: S({ pack: '신비한 목소리' }), guest: false }, // 모르는 팩은 이름 그대로
+    { s: S({ pack: '자연스러운 여성' }), guest: true }, // 베르타(예전 '이름 미정')
     { s: S(null), guest: false } // 캐릭터 자료 없음(옛 업로드) → 빼고 셈
   ])
-  expect(lines[0]).toBe('🎭 캐릭터: 다래 3 (로그인 2 · 비로그인 1) · 기본 1 (로그인 0 · 비로그인 1) · 신비한 목소리 1 (로그인 1 · 비로그인 0)')
+  expect(lines[0]).toBe('🎭 캐릭터: 다래 3 (로그인 2 · 비로그인 1) · 기본 1 (로그인 0 · 비로그인 1) · 베르타 1 (로그인 0 · 비로그인 1) · 신비한 목소리 1 (로그인 1 · 비로그인 0)')
+  expect(lines[0]).not.toContain('이름 미정')
 })
 
 test('펫·목소리: 최근 7일(받은 날 포함 0~6일 전) 경계, 미래 날짜는 오늘, 옛 앱 대체 규칙', () => {
@@ -48,7 +50,10 @@ test('사용자 줄 표기', () => {
   expect(charLabel(S({ pack: '차분한 남성', pet: true }, { pet: '2026-11-25' }))).toBe('캐릭터: 이안(펫)')
   expect(charLabel(S({ pack: '장난스러운 남성', pet: false }))).toBe('캐릭터: Starline')
   expect(charLabel(S({ pack: '', pet: true }))).toBe('캐릭터: 기본')
-  expect(charLabel(S({ pack: '자연스러운 여성' }, { pet: '2026-11-01' }))).toBe('캐릭터: 이름 미정')
+  expect(charLabel(S({ pack: '자연스러운 여성' }, { pet: '2026-11-01' }))).toBe('캐릭터: 베르타')
+  expect(charLabel(S({ pack: '부드러운 남성' }))).toBe('캐릭터: 시엘')
+  expect(charLabel(S({ pack: '무뚝뚝한 남성' }))).toBe('캐릭터: 비요른')
+  expect(charLabel(S({ pack: '자연스러운 남성' }))).toBe('캐릭터: 자연스러운 남성') // 표에 없는 팩은 이름 그대로
   expect(charLabel(S(null))).toBeNull()
   expect(charLabel(S({ pack: 7 }))).toBeNull() // 형식 틀림 무시
 })

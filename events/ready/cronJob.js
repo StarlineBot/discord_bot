@@ -95,8 +95,8 @@ module.exports = async (client) => {
     const offset = new Date().getTimezoneOffset() * 60000
     const nowDate = new Date(Date.now() - offset)
     const now = DateTime.now().setZone('Asia/Seoul').setLocale('ko')
-    const { getVeteran, getMissions } = require(
-      '../../modules/todayMission')(now, nowDate)
+    const todayMission = require('../../modules/todayMission')
+    const { getVeteran, getMissionsSafe } = todayMission(now, nowDate)
 
     // 오늘의미션 켜진 길드 수집(설정 우선 → config 폴백)
     const missionChannels = []
@@ -109,48 +109,10 @@ module.exports = async (client) => {
     }
     if (missionChannels.length === 0) return // 켠 길드 없음 → 미션 조회 스킵
 
-    let todayMissionObject, tomorrowMissionObject
-    try {
-      ({ today: todayMissionObject, tomorrow: tomorrowMissionObject } = await getMissions())
-    } catch (error) {
-      otherChannel.send('데일리 미션 조회 에러: ' + error)
-      return
-    }
-    const todayMission = todayMissionObject.missions[0]
-    const tomorrowMission = tomorrowMissionObject.missions[0]
-
-    const todayEmbed = new EmbedBuilder()
-      .setTitle('오늘의 미션&베테랑')
-      .setColor('#86E57F')
-      .addFields(
-        { name: '베테랑 던전', value: `- ${getVeteran().today}` }
-        , {
-          name: '탈틴',
-          value: `- ${todayMission.Taillteann.Normal}\n* (PC방) ${todayMission.Taillteann.VIP}`
-        }
-        , {
-          name: '타라',
-          value: `- ${todayMission.Tara.Normal}\n* (PC방) ${todayMission.Tara.VIP}`
-        }
-      )
-      .setTitle('오늘의 미션&베테랑')
-
-    const tomorrowEmbed = new EmbedBuilder()
-      .setTitle('내일의 미션&베테랑')
-      .setColor('#FFBB00')
-      .addFields(
-        { name: '베테랑 던전', value: `- ${getVeteran().tomorrow}` }
-        , {
-          name: '탈틴',
-          value: `- ${tomorrowMission.Taillteann.Normal}\n* (PC방) ${tomorrowMission.Taillteann.VIP}`
-        }
-        , {
-          name: '타라',
-          value: `- ${tomorrowMission.Tara.Normal}\n* (PC방) ${tomorrowMission.Tara.VIP}`
-        }
-      )
-      .setTimestamp()
-    // 거뿔보드처럼 미션 데이터는 게임 공통 → 임베드 1벌을 켠 길드마다 게시
+    // 미션(mabi.world)과 베테랑(직접 계산)을 분리: 미션 조회가 실패해도 베테랑은 게시한다
+    const missions = await getMissionsSafe()
+    if (missions.error) otherChannel.send('데일리 미션 조회 에러(베테랑만 게시): ' + missions.error)
+    const [todayEmbed, tomorrowEmbed] = todayMission.buildMissionEmbeds(getVeteran(), missions)
     for (const channel of missionChannels) channel.send({ embeds: [todayEmbed, tomorrowEmbed] })
   })
 

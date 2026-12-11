@@ -1,4 +1,5 @@
 const axios = require('axios')
+const { EmbedBuilder } = require('discord.js')
 const veteran = ['알비', '키아', '라비', '마스', '피오드', '바리', '코일', '룬다', '페카']
 const start = new Date('2025-10-10')
 const startIndex = veteran.indexOf('마스')
@@ -45,7 +46,53 @@ module.exports = (today, now) => {
     return { today, tomorrow }
   }
 
+  // 미션 조회 실패를 예외 대신 값으로 돌려준다 → 베테랑(직접 계산)은 미션과 상관없이 항상 게시할 수 있게
+  // 성공: { today, tomorrow, error: null } / 실패: { today: null, tomorrow: null, error }
+  const getMissionsSafe = async () => {
+    try {
+      const { today, tomorrow } = await getMissions()
+      return { today: firstDay(today), tomorrow: firstDay(tomorrow), error: null }
+    } catch (error) {
+      return { today: null, tomorrow: null, error }
+    }
+  }
+
   return {
-    getVeteran, getMissions
+    getVeteran, getMissions, getMissionsSafe
   }
 }
+
+// mabi.world 응답에서 그날 미션(missions[0]) — 형식이 다르면 null(→ '가져올 수 없음' 표시)
+function firstDay (obj) {
+  const m = obj && Array.isArray(obj.missions) ? obj.missions[0] : null
+  return m && m.Taillteann && m.Tara ? m : null
+}
+
+const MISSION_UNAVAILABLE = '미션 정보를 일시적으로 가져올 수 없어요 (mabi.world 접근 제한)'
+
+function missionFields (mission) {
+  if (!mission) return [{ name: '미션', value: `- ${MISSION_UNAVAILABLE}` }]
+  return [
+    { name: '탈틴', value: `- ${mission.Taillteann.Normal}\n* (PC방) ${mission.Taillteann.VIP}` },
+    { name: '타라', value: `- ${mission.Tara.Normal}\n* (PC방) ${mission.Tara.VIP}` }
+  ]
+}
+
+// 오늘·내일 임베드 2장(자동 게시·/오미 공용). 미션이 없어도 베테랑 던전은 항상 들어간다.
+// veteran: getVeteran() 결과, missions: getMissionsSafe() 결과, author: 임베드 작성자(선택)
+function buildMissionEmbeds (veteran, missions, author = null) {
+  const make = (title, color, vet, mission) => {
+    const e = new EmbedBuilder().setTitle(title).setColor(color)
+      .addFields({ name: '베테랑 던전', value: `- ${vet}` }, ...missionFields(mission))
+      .setTimestamp()
+    if (author) e.setAuthor(author)
+    return e
+  }
+  return [
+    make('오늘의 미션&베테랑', '#86E57F', veteran.today, missions.today),
+    make('내일의 미션&베테랑', '#FFBB00', veteran.tomorrow, missions.tomorrow)
+  ]
+}
+
+module.exports.buildMissionEmbeds = buildMissionEmbeds
+module.exports.MISSION_UNAVAILABLE = MISSION_UNAVAILABLE

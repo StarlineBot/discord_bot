@@ -57,3 +57,16 @@ test('배치 저장(saveSeen)은 조회 중에 지워진 알림을 되살리지 
   expect(seen.a).toBeUndefined()
   expect(Object.keys(seen.d)).toContain('y|2|2099-02-02')
 })
+
+test('봇 시작 정리: 디스코드가 없는 멤버(10007)라고 답한 사람 알림만 삭제, 오류·다른 서버는 건드리지 않음', async () => {
+  const prune = require(path.join(cwd, 'events/ready/auctionFavoritesPrune'))
+  const fail = (code) => Object.assign(new Error('x'), { code })
+  const guild = (id, members) => ({
+    id,
+    members: { fetch: async (uid) => { if (members[uid] === true) return { id: uid }; throw members[uid] } }
+  })
+  // G1: U1은 나감(10007), U2는 일시 오류(네트워크) → U2 알림은 유지. G2는 봇이 없는 서버 → 건드리지 않음
+  const client = { guilds: { cache: new Map([['G1', guild('G1', { U1: fail(10007), U2: fail(500) })]]) } }
+  await prune(client)
+  expect(ids()).toEqual(['c', 'd'])
+})

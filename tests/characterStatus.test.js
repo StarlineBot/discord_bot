@@ -1,6 +1,6 @@
 /* global test, expect */
 // !현황 애드온 캐릭터 사용 현황(애드온 명세 3.4.4) — 요약 줄·사용자 줄
-const { characterSummary, charLabel, affinityBucket, addonStatus } = require('../modules/ownerStatus')
+const { characterSummary, charLabel, addonStatus } = require('../modules/ownerStatus')
 
 const UPDATED = '2026-11-25T03:00:00Z' // KST 11-25 12:00 → 기준일 11-25
 const S = (character, features = {}) => ({ updated: UPDATED, features, character })
@@ -31,15 +31,16 @@ test('펫·목소리: 최근 7일(받은 날 포함 0~6일 전) 경계, 미래 �
   expect(lines[1]).toBe('🐾 펫 띄움 3명 · 🔔 캐릭터 목소리 알림 1명')
 })
 
-test('호감도 구간 경계(24/25/49/50/74/75/99/100), 기본 목소리·이상한 값 제외', () => {
-  for (const [v, b] of [[0, '0~24'], [24, '0~24'], [24.9, '0~24'], [25, '25~49'], [49, '25~49'], [50, '50~74'], [74, '50~74'], [75, '75~99'], [99, '75~99'], [99.9, '75~99'], [100, '100']]) {
-    expect(affinityBucket(v)).toBe(b)
-  }
-  for (const bad of [undefined, null, '30', -1, 101, NaN]) expect(affinityBucket(bad)).toBeNull()
+test('사용자 줄 호감도: 지금 고른 캐릭터 값(소수점 버림), 기본 목소리·이상한 값은 표시 안 함, 요약엔 분포 줄 없음', () => {
   const pack = '화난 여성'
-  const lines = characterSummary([24, 25, 49, 50, 74, 75, 99, 100, '이상함'].map(a => ({ s: S({ pack, affinity: a }), guest: false }))
-    .concat([{ s: S({ pack: '', affinity: 90 }), guest: true }]))
-  expect(lines[2]).toBe('💗 호감도: 0~24 1 · 25~49 2 · 50~74 2 · 75~99 2 · 100 1')
+  expect(charLabel(S({ pack, affinity: 0 }))).toBe('캐릭터: 레나 ♥0')
+  expect(charLabel(S({ pack, affinity: 82.9 }))).toBe('캐릭터: 레나 ♥82')
+  expect(charLabel(S({ pack, affinity: 100, pet: true }, { pet: '2026-11-25' }))).toBe('캐릭터: 레나(펫) ♥100')
+  for (const bad of [undefined, null, '30', -1, 101, NaN]) expect(charLabel(S({ pack, affinity: bad }))).toBe('캐릭터: 레나')
+  expect(charLabel(S({ pack: '', affinity: 90 }))).toBe('캐릭터: 기본')
+  const lines = characterSummary([{ s: S({ pack, affinity: 50 }), guest: false }])
+  expect(lines).toHaveLength(2)
+  expect(lines.join('\n')).not.toContain('호감도')
 })
 
 test('자료가 하나도 없으면 한 줄만', () => {
@@ -89,14 +90,13 @@ test('!현황 애드온 화면: 맨 위 요약 3줄 + 사용자 줄에 캐릭터
   axios.get = async () => ({ data: { users, guests } })
   try {
     const lines = (await addonStatus('')).embeds[0].data.description.split('\n')
-    expect(lines.slice(0, 4)).toEqual([
+    expect(lines.slice(0, 3)).toEqual([
       '👤 비로그인 1명(최근 7일)',
       '🎭 캐릭터: 기본 1 (로그인 0 · 비로그인 1) · 다래 1 (로그인 1 · 비로그인 0)', // 20일 전 접속한 사람은 요약에서 빠짐
-      '🐾 펫 띄움 1명 · 🔔 캐릭터 목소리 알림 0명',
-      '💗 호감도: 0~24 1 · 25~49 0 · 50~74 0 · 75~99 0 · 100 0'
+      '🐾 펫 띄움 1명 · 🔔 캐릭터 목소리 알림 0명'
     ])
     const desc = lines.join('\n')
-    expect(desc).toContain('v0.57.0 · PC · 1920x1080 · 켠 기능 1개 · 캐릭터: 다래(펫)')
+    expect(desc).toContain('v0.57.0 · PC · 1920x1080 · 켠 기능 1개 · 캐릭터: 다래(펫) ♥10')
     expect(desc).toContain('v0.57.0 · 2560x1440 · 켠 기능 0개 · 캐릭터: 기본')
   } finally {
     axios.get = orig

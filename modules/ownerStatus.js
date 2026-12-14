@@ -108,7 +108,6 @@ const PACK_NAMES = {
   '무뚝뚝한 남성': '비요른' // 12-07 녹음 팩(앱 미공개, 미리 넣어 둠)
   // '자연스러운 남성'은 폐기 예정 후보라 표에 없음 → 팩 이름 그대로 표시
 }
-const AFFINITY_BUCKETS = [['0~24', 0, 24], ['25~49', 25, 49], ['50~74', 50, 74], ['75~99', 75, 99], ['100', 100, 100]]
 const hasChar = (s) => !!(s && s.character && typeof s.character.pack === 'string')
 const charName = (pack) => pack === '' ? '기본' : (PACK_NAMES[pack] || pack) // 모르는 팩은 팩 이름 그대로
 // featureUsage 날짜가 최근 7일(서버 받은 날 기준, featureView 규칙)인지
@@ -121,15 +120,20 @@ function petOn (s) {
 }
 // 목소리 알림: featureUsage 'character_voice'가 최근 7일일 때만(옛 앱은 셈 안 함)
 const voiceOn = (s) => usedRecently(s, 'character_voice')
-const charLabel = (s) => hasChar(s) ? `캐릭터: ${charName(s.character.pack)}${s.character.pack !== '' && petOn(s) ? '(펫)' : ''}` : null
-const withChar = (base, s) => { const c = charLabel(s); return c ? `${base} · ${c}` : base }
-
-function affinityBucket (v) {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return null
-  const n = Math.floor(v)
-  const b = AFFINITY_BUCKETS.find(([, lo, hi]) => n >= lo && n <= hi)
-  return b ? b[0] : null
+// 고른 캐릭터의 현재 호감도(0~100, 소수점 버림). 기본 목소리·값이 없거나 이상하면 null
+function affinityOf (s) {
+  const v = s.character.affinity
+  if (s.character.pack === '' || typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100) return null
+  return Math.floor(v)
 }
+// 사용자 줄 캐릭터 칸: '캐릭터: 다래(펫) ♥82' — 호감도는 사람마다 지금 고른 캐릭터 기준
+function charLabel (s) {
+  if (!hasChar(s)) return null
+  const pet = s.character.pack !== '' && petOn(s) ? '(펫)' : ''
+  const aff = affinityOf(s)
+  return `캐릭터: ${charName(s.character.pack)}${pet}${aff === null ? '' : ` ♥${aff}`}`
+}
+const withChar = (base, s) => { const c = charLabel(s); return c ? `${base} · ${c}` : base }
 
 // 맨 위 요약 줄(최근 7일 접속한 로그인 + 비로그인). entries: [{ s, guest:bool }]
 function characterSummary (entries) {
@@ -146,16 +150,10 @@ function characterSummary (entries) {
     .map(([name, c]) => `${name} ${c.login + c.guest} (로그인 ${c.login} · 비로그인 ${c.guest})`)
   const pets = withData.filter(e => e.s.character.pack !== '' && petOn(e.s)).length
   const voices = withData.filter(e => voiceOn(e.s)).length
-  const buckets = Object.fromEntries(AFFINITY_BUCKETS.map(([k]) => [k, 0]))
-  for (const { s } of withData) {
-    if (s.character.pack === '') continue // 기본 목소리는 호감도 제외
-    const b = affinityBucket(s.character.affinity)
-    if (b) buckets[b]++
-  }
+  // 호감도는 구간 분포 대신 사용자 줄마다 '♥값'으로 표시(charLabel)
   return [
     `🎭 캐릭터: ${chars.join(' · ')}`,
-    `🐾 펫 띄움 ${pets}명 · 🔔 캐릭터 목소리 알림 ${voices}명`,
-    `💗 호감도: ${AFFINITY_BUCKETS.map(([k]) => `${k} ${buckets[k]}`).join(' · ')}`
+    `🐾 펫 띄움 ${pets}명 · 🔔 캐릭터 목소리 알림 ${voices}명`
   ]
 }
 
@@ -363,4 +361,4 @@ const HELP = [
   '`!현황 명령어 [일수]` 슬래시 명령 사용량(기본 최근 7일)'
 ].join('\n')
 
-module.exports = { botStatus, addonStatus, commandStatus, buildCommandView, parseDays, HELP, featureView, characterSummary, charLabel, affinityBucket }
+module.exports = { botStatus, addonStatus, commandStatus, buildCommandView, parseDays, HELP, featureView, characterSummary, charLabel }

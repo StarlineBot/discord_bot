@@ -512,7 +512,7 @@ module.exports = async (client) => {
       user.send({ content: header, embeds }).catch(() => {})
     }
 
-    auctionFav.write(data)
+    auctionFav.saveSeen(data) // 조회 중 지워진 알림을 되살리지 않게 seen만 합쳐 저장
   })
 
   console.log('auctionFavoriteJob start!')

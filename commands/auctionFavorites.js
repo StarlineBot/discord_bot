@@ -72,7 +72,7 @@ async function runFavoriteNow (fav) {
   const matches = matchFavorite(items, fav)
   const data = favStore.read()
   const fresh = favStore.pickNewMatches(data, fav.id, matches)
-  favStore.write(data)
+  favStore.saveSeen(data)
   return { fresh }
 }
 

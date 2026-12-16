@@ -120,10 +120,11 @@ function petOn (s) {
 }
 // 목소리 알림: featureUsage 'character_voice'가 최근 7일일 때만(옛 앱은 셈 안 함)
 const voiceOn = (s) => usedRecently(s, 'character_voice')
-// 고른 캐릭터의 현재 호감도(0~100, 소수점 버림). 기본 목소리·값이 없거나 이상하면 null
+// 고른 캐릭터의 현재 호감도(소수점 버림). 범위는 따지지 않고 앱이 준 숫자 그대로(캐릭터마다 최대 150·300 등 — 사용자 결정 12-16).
+// 기본 목소리이거나 숫자가 아니면 null
 function affinityOf (s) {
   const v = s.character.affinity
-  if (s.character.pack === '' || typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100) return null
+  if (s.character.pack === '' || typeof v !== 'number' || !Number.isFinite(v)) return null
   return Math.floor(v)
 }
 // 사용자 줄 캐릭터 칸: '캐릭터: 다래(펫) ♥82' — 호감도는 사람마다 지금 고른 캐릭터 기준

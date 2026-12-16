@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import re
 import zipfile
 from dataclasses import dataclass, field
@@ -105,7 +106,8 @@ MAX_PACK_LEN = 64
 def extract_character(cfg: dict) -> dict:
     """캐릭터 사용 현황(명세 3.4.4) — 고른 캐릭터(voice.pack)·펫 띄우기(character.pet)·그 캐릭터 호감도.
 
-    {"pack": str(빈 값 = 기본 목소리), "pet": bool|없음, "affinity": 0~100|없음}. 형식이 틀린 값은 뺀다.
+    {"pack": str(빈 값 = 기본 목소리), "pet": bool|없음, "affinity": 숫자|없음}. 형식이 틀린 값은 뺀다.
+    호감도는 범위를 따지지 않고 앱이 준 숫자 그대로(캐릭터마다 최대가 다름 — 150·300 등, 앱이 관리. 사용자 결정 12-16).
     voice 섹션이 아예 없으면(캐릭터 기능 전 앱) 빈 dict.
     """
     out: dict = {}
@@ -122,7 +124,7 @@ def extract_character(cfg: dict) -> dict:
         pack = out.get("pack")
         if pack and isinstance(aff, dict) and isinstance(aff.get(pack), dict):
             v = aff[pack].get("value")
-            if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 100:
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
                 out["affinity"] = v
     return out
 

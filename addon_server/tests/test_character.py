@@ -36,9 +36,10 @@ def test_extract_character_ignores_bad_values():
     assert extract_character({"voice": {"pack": 3}, "character": {"pet": "yes"}}) == {}
     assert extract_character({"voice": "x", "character": []}) == {}
     assert extract_character(cfg(pack="x" * 65)) == {"pet": True}
-    for bad in (-1, 101, "30", True, None):
+    for bad in ("30", True, None, [1]):
         assert "affinity" not in extract_character(cfg(value=bad)), bad
-    assert extract_character(cfg(value=100))["affinity"] == 100
+    for v in (100, 150, 300, 1000, -1):  # 범위는 따지지 않고 앱이 준 숫자 그대로(캐릭터마다 최대 다름)
+        assert extract_character(cfg(value=v))["affinity"] == v
     assert extract_character(cfg(value=24.5))["affinity"] == 24.5
 
 

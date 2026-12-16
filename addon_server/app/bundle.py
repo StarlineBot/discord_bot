@@ -98,6 +98,25 @@ class BundleInfo:
     features: dict = field(default_factory=dict)  # extract_features 결과
     app: str | None = None                        # sync.json의 앱 버전(없거나 형식이 틀리면 None)
     character: dict = field(default_factory=dict)  # extract_character 결과(캐릭터 사용 현황, 명세 3.4.4)
+    optimization: dict = field(default_factory=dict)  # extract_optimization 결과(최적화 옵션 사용 현황)
+
+
+OPT_BOOL_KEYS = ("cpu", "priority", "tcp", "rss", "auto", "advanced", "graphics")
+LAYOUT_RE = re.compile(r"^[A-Za-z0-9_]{1,32}$")
+
+
+def extract_optimization(cfg: dict) -> dict:
+    """최적화 옵션 사용 현황(사용자 결정 12-16) — 앱이 config.json 최상위에 넣는 optimizationUsage 요약에서
+    불 값(cpu·priority·tcp·rss·auto·advanced·graphics)과 CPU 배치(layout)만 고른다. 형식이 틀린 값은 버림.
+    네트워크 어댑터 이름·코어 수는 앱이 보내지 않기로 했고, 와도 저장하지 않는다(PC 특정 가능)."""
+    raw = cfg.get("optimizationUsage")
+    if not isinstance(raw, dict):
+        return {}
+    out = {k: raw[k] for k in OPT_BOOL_KEYS if isinstance(raw.get(k), bool)}
+    layout = raw.get("layout")
+    if isinstance(layout, str) and LAYOUT_RE.match(layout):
+        out["layout"] = layout
+    return out
 
 
 MAX_PACK_LEN = 64
@@ -190,4 +209,5 @@ def inspect_bundle(data: bytes) -> BundleInfo:
         raise BundleError("config.json 형식이 올바르지 않아요")
     if SECRET_KEYS & cfg.keys():
         raise BundleError("설정에 비밀값(API 키·웹훅)이 들어 있어요 — 앱에서 빼고 올려야 해요")
-    return BundleInfo(features=extract_features(cfg), app=app, character=extract_character(cfg))
+    return BundleInfo(features=extract_features(cfg), app=app, character=extract_character(cfg),
+                      optimization=extract_optimization(cfg))

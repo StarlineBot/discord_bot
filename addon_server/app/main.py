@@ -124,7 +124,7 @@ def create_app(settings: Settings | None = None, discord: DiscordOAuth | None = 
         with db.connect() as conn:
             rows = conn.execute(
                 """SELECT u.discord_id, u.name, u.tier, u.status, u.created, u.last_seen, u.logged_out,
-                          s.rev, s.updated, s.device, s.resolution, s.size, s.features, s.app, s.character
+                          s.rev, s.updated, s.device, s.resolution, s.size, s.features, s.app, s.character, s.optimization
                    FROM users u LEFT JOIN settings s USING(discord_id)
                    ORDER BY COALESCE(s.updated, u.last_seen) DESC""").fetchall()
         users = []
@@ -133,13 +133,15 @@ def create_app(settings: Settings | None = None, discord: DiscordOAuth | None = 
             item["settings"] = None if r["rev"] is None else {
                 "rev": r["rev"], "updated": r["updated"], "device": r["device"], "resolution": r["resolution"],
                 "size": r["size"], "app": r["app"],
-                "character": json.loads(r["character"]) if r["character"] else None, "features": json.loads(r["features"] or "{}")}
+                "character": json.loads(r["character"]) if r["character"] else None,
+                "optimization": json.loads(r["optimization"]) if r["optimization"] else None, "features": json.loads(r["features"] or "{}")}
             users.append(item)
         with db.connect() as conn:
             grows = conn.execute("SELECT * FROM guests ORDER BY updated DESC").fetchall()
         guests = [{"install_id": g["install_id"], "updated": g["updated"], "resolution": g["resolution"],
                    "size": g["size"], "app": g["app"], "features": json.loads(g["features"] or "{}"),
-                   "character": json.loads(g["character"]) if g["character"] else None} for g in grows]
+                   "character": json.loads(g["character"]) if g["character"] else None,
+                   "optimization": json.loads(g["optimization"]) if g["optimization"] else None} for g in grows]
         return {"users": users, "guests": guests}
 
     @app.get("/health")
@@ -275,7 +277,7 @@ def create_app(settings: Settings | None = None, discord: DiscordOAuth | None = 
             os.replace(tmp, path)  # 원자적 교체
             new_rev = db.save_settings(uid, expected, device=device, resolution=resolution,
                                        size=len(body), features=info.features, app=info.app,
-                                       character=info.character)
+                                       character=info.character, optimization=info.optimization)
             if new_rev is None:  # 이론상 없음(잠금) — 방어
                 return JSONResponse({"detail": "다른 곳에서 먼저 저장했어요", "rev": current}, status_code=409)
         saved = db.get_settings(uid)
@@ -312,7 +314,7 @@ def create_app(settings: Settings | None = None, discord: DiscordOAuth | None = 
             raise HTTPException(e.status, str(e)) from e
         db.save_guest(install_id, resolution=resolution if RESOLUTION_RE.match(resolution or "") else None,
                       size=len(body), features=info.features, app=info.app, max_rows=GUEST_MAX_ROWS,
-                      character=info.character)
+                      character=info.character, optimization=info.optimization)
         return Response(status_code=204)
 
     return app

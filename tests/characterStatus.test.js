@@ -104,3 +104,41 @@ test('!현황 애드온 화면: 맨 위 요약 3줄 + 사용자 줄에 캐릭터
     axios.get = orig
   }
 })
+
+test('최적화: 사람별 표기·요약 줄(옵션별 켠 사람 수·배치), 자료 없으면 줄 없음', async () => {
+  const { optLabel, optimizationSummary } = require('../modules/ownerStatus')
+  const O = (optimization) => ({ updated: UPDATED, features: {}, character: null, optimization })
+  expect(optLabel(O({ cpu: true, priority: true, tcp: true, rss: false, auto: true, layout: 'focus' }))).toBe('CPU·우선순위·TCP·자동 적용 · 배치 focus')
+  expect(optLabel(O({ cpu: false, rss: false }))).toBe('켠 옵션 없음')
+  expect(optLabel(O(null))).toBeNull()
+  expect(optLabel(O({}))).toBeNull()
+  expect(optimizationSummary([{ s: O(null) }])).toEqual([]) // 앱이 아직 안 보냄 → 요약 줄 없음
+  const lines = optimizationSummary([
+    { s: O({ cpu: true, tcp: true, layout: 'focus' }) },
+    { s: O({ cpu: true, graphics: true, layout: 'focus' }) },
+    { s: O({ rss: true, layout: 'none' }) },
+    { s: O(null) }
+  ])
+  expect(lines).toEqual(['⚙️ 최적화(3명): CPU 2 · 우선순위 0 · TCP 1 · RSS 1 · 그래픽 1 · 고급 0 · 자동 적용 0 | 배치 focus 2 · none 1'])
+
+  const axios = require('axios')
+  const user = {
+    discord_id: '1',
+    name: '로그인',
+    tier: 'user',
+    status: 'active',
+    created: UPDATED,
+    last_seen: new Date().toISOString(),
+    settings: { rev: 1, updated: new Date().toISOString(), device: 'PC', resolution: '1920x1080', size: 1024, app: '0.74.0', features: {}, character: null, optimization: { cpu: true, layout: 'focus' } }
+  }
+  const orig = axios.get
+  axios.get = async () => ({ data: { users: [user], guests: [] } })
+  try {
+    const desc = (await addonStatus('')).embeds[0].data.description
+    expect(desc).toContain('⚙️ 최적화(1명): CPU 1')
+    expect(desc).toContain('　⚙️ CPU · 배치 focus')
+    expect((await addonStatus('로그인')).embeds[0].data.description).toContain('⚙️ 최적화: CPU · 배치 focus')
+  } finally {
+    axios.get = orig
+  }
+})

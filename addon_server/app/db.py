@@ -49,6 +49,8 @@ MIGRATIONS = [
     ("settings", "app", "TEXT"),
     ("settings", "character", "TEXT"),  # 캐릭터 사용 현황 JSON(명세 3.4.4), 모르면 NULL
     ("guests", "character", "TEXT"),
+    ("settings", "optimization", "TEXT"),  # 최적화 옵션 사용 현황 JSON(사용자 결정 12-16), 모르면 NULL
+    ("guests", "optimization", "TEXT"),
 ]
 
 
@@ -125,11 +127,12 @@ class Database:
             out = dict(row)
             out["features"] = json.loads(out["features"] or "{}")
             out["character"] = json.loads(out["character"]) if out.get("character") else None
+            out["optimization"] = json.loads(out["optimization"]) if out.get("optimization") else None
             return out
 
     def save_settings(self, discord_id: str, expected_rev: int, *, device: str | None,
                       resolution: str | None, size: int, features: dict, app: str | None = None,
-                      character: dict | None = None) -> int | None:
+                      character: dict | None = None, optimization: dict | None = None) -> int | None:
         """expected_rev가 현재 rev와 같을 때만 저장하고 새 rev를 돌려준다. 다르면 None(충돌)."""
         ts = now_iso()
         feats = json.dumps(features, ensure_ascii=False, sort_keys=True)
@@ -141,27 +144,30 @@ class Database:
                 return None
             new_rev = current + 1
             conn.execute(
-                """INSERT INTO settings(discord_id, rev, updated, device, resolution, size, features, app, character)
-                   VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """INSERT INTO settings(discord_id, rev, updated, device, resolution, size, features, app, character, optimization)
+                   VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(discord_id) DO UPDATE SET rev=excluded.rev, updated=excluded.updated,
                      device=excluded.device, resolution=excluded.resolution, size=excluded.size,
-                     features=excluded.features, app=excluded.app, character=excluded.character""",
-                (discord_id, new_rev, ts, device, resolution, size, feats, app, _char_json(character)),
+                     features=excluded.features, app=excluded.app, character=excluded.character,
+                     optimization=excluded.optimization""",
+                (discord_id, new_rev, ts, device, resolution, size, feats, app, _char_json(character), _char_json(optimization)),
             )
             return new_rev
 
     # ── guests(비로그인) ──
     def save_guest(self, install_id: str, *, resolution: str | None, size: int, features: dict,
-                   app: str | None, max_rows: int, character: dict | None = None) -> None:
+                   app: str | None, max_rows: int, character: dict | None = None,
+                   optimization: dict | None = None) -> None:
         """덮어쓰기(rev·충돌 없음). 행이 max_rows를 넘으면 오래된 것부터 지운다."""
         feats = json.dumps(features, ensure_ascii=False, sort_keys=True)
         with self.connect() as conn:
             conn.execute(
-                """INSERT INTO guests(install_id, updated, resolution, size, features, app, character)
-                   VALUES(?, ?, ?, ?, ?, ?, ?)
+                """INSERT INTO guests(install_id, updated, resolution, size, features, app, character, optimization)
+                   VALUES(?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(install_id) DO UPDATE SET updated=excluded.updated, resolution=excluded.resolution,
-                     size=excluded.size, features=excluded.features, app=excluded.app, character=excluded.character""",
-                (install_id, now_iso(), resolution, size, feats, app, _char_json(character)),
+                     size=excluded.size, features=excluded.features, app=excluded.app, character=excluded.character,
+                     optimization=excluded.optimization""",
+                (install_id, now_iso(), resolution, size, feats, app, _char_json(character), _char_json(optimization)),
             )
             conn.execute("""DELETE FROM guests WHERE install_id IN (
                               SELECT install_id FROM guests ORDER BY updated DESC LIMIT -1 OFFSET ?)""", (max_rows,))
@@ -174,6 +180,7 @@ class Database:
             out = dict(row)
             out["features"] = json.loads(out["features"] or "{}")
             out["character"] = json.loads(out["character"]) if out.get("character") else None
+            out["optimization"] = json.loads(out["optimization"]) if out.get("optimization") else None
             return out
 
     def settings_missing_character(self) -> list[str]:

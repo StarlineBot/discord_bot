@@ -158,6 +158,33 @@ function characterSummary (entries) {
   ]
 }
 
+// ── 최적화 옵션 사용 현황(사용자 결정 12-16) ──
+// 앱이 보내는 optimizationUsage 요약(서버 optimization 칸): 불 값 7개 + CPU 배치(layout). 어댑터·코어 수는 받지 않음.
+const OPT_LABELS = [['cpu', 'CPU'], ['priority', '우선순위'], ['tcp', 'TCP'], ['rss', 'RSS'], ['graphics', '그래픽'], ['advanced', '고급'], ['auto', '자동 적용']]
+const hasOpt = (s) => !!(s && s.optimization && typeof s.optimization === 'object' && Object.keys(s.optimization).length)
+// 한 사람의 최적화 표기: 'CPU·우선순위·TCP·자동 적용 · 배치 focus' / 켠 게 없으면 '켠 옵션 없음'. 자료가 없으면 null
+function optLabel (s) {
+  if (!hasOpt(s)) return null
+  const o = s.optimization
+  const on = OPT_LABELS.filter(([k]) => o[k] === true).map(([, name]) => name)
+  const layout = typeof o.layout === 'string' && o.layout ? ` · 배치 ${o.layout}` : ''
+  return `${on.length ? on.join('·') : '켠 옵션 없음'}${layout}`
+}
+// 맨 위 요약 줄: 최적화 자료가 있는 사람 중 옵션별 켠 사람 수(앱이 보내기 전에는 줄 없음)
+function optimizationSummary (entries) {
+  const withData = entries.filter(e => hasOpt(e.s))
+  if (!withData.length) return []
+  const counts = OPT_LABELS.map(([k, name]) => `${name} ${withData.filter(e => e.s.optimization[k] === true).length}`)
+  const layouts = new Map()
+  for (const { s } of withData) {
+    const l = s.optimization.layout
+    if (typeof l === 'string' && l) layouts.set(l, (layouts.get(l) || 0) + 1)
+  }
+  const layoutText = [...layouts.entries()].sort((a, b) => b[1] - a[1]).map(([l, n]) => `${l} ${n}`).join(' · ')
+  return [`⚙️ 최적화(${withData.length}명): ${counts.join(' · ')}${layoutText ? ` | 배치 ${layoutText}` : ''}`]
+}
+const optLine = (s) => { const t = optLabel(s); return t ? `\n${INDENT}⚙️ ${t}` : '' }
+
 const recentGuests = (guests) => {
   const since = DateTime.now().minus({ days: GUEST_DAYS })
   return guests.filter(g => g.updated && DateTime.fromISO(g.updated) >= since)
@@ -209,6 +236,7 @@ function addonSummary (users, guests = []) {
       line += ` · 동기화 ${s.rev}회 · 마지막 ${kst(s.updated)} ${ago(s.updated)}`
       line += `\n${INDENT}${withChar(`${appLabel(s)} · ${s.device || '?'} · ${s.resolution || '?'} · 켠 기능 ${on.length}개`, s)}`
       line += `\n${INDENT}🟢 ${on.length ? on.join(', ') : '켠 기능 없음'}`
+      line += optLine(s)
     } else {
       line += ' · 동기화 없음'
     }
@@ -220,12 +248,12 @@ function addonSummary (users, guests = []) {
     const on = onFeatures(g)
     lines.push(`**${guestLabel(g)}** · 비로그인\n${INDENT}접속 ${kst(g.updated)} ${ago(g.updated)}` +
       `\n${INDENT}${withChar(`${appLabel(g)} · ${g.resolution || '?'} · 켠 기능 ${on.length}개`, g)}` +
-      `\n${INDENT}🟢 ${on.length ? on.join(', ') : '켠 기능 없음'}`)
+      `\n${INDENT}🟢 ${on.length ? on.join(', ') : '켠 기능 없음'}` + optLine(g))
   }
   const since = DateTime.now().minus({ days: GUEST_DAYS })
   const recentLogin = users.filter(u => u.settings && u.last_seen && DateTime.fromISO(u.last_seen) >= since)
-  lines.unshift(`👤 비로그인 ${recent.length}명(최근 ${GUEST_DAYS}일)`,
-    ...characterSummary([...recentLogin.map(u => ({ s: u.settings, guest: false })), ...recent.map(g => ({ s: g, guest: true }))]))
+  const entries = [...recentLogin.map(u => ({ s: u.settings, guest: false })), ...recent.map(g => ({ s: g, guest: true }))]
+  lines.unshift(`👤 비로그인 ${recent.length}명(최근 ${GUEST_DAYS}일)`, ...characterSummary(entries), ...optimizationSummary(entries))
   const { shown, rest } = fitLines(lines)
   const synced = users.filter(u => u.settings).length
   return {
@@ -249,6 +277,7 @@ function addonDetail (u) {
     // 새 앱(날짜) = 최근 7일 안에 실제로 쓴 기능(괄호는 마지막 사용일) / 옛 앱(bool) = 켜 둔 기능
     lines.push(`🟢 ${isUsage ? '최근 7일 쓴 기능' : '켠 기능'}(${on.length}): ${on.map(featureLabel).join(', ') || '없음'}`)
     if (off.length) lines.push(`🔴 끈 기능(${off.length}): ${off.map(f => f.key).join(', ')}`)
+    lines.push(`⚙️ 최적화: ${optLabel(s) || '자료 없음(앱이 아직 보내지 않음)'}`)
   } else {
     lines.push('동기화한 설정 없음')
   }
@@ -262,7 +291,8 @@ function guestDetail (g) {
     `**${guestLabel(g)}** · 비로그인 (설치 \`${g.install_id}\`)`,
     `마지막 올림 ${kst(g.updated)} ${ago(g.updated)}`,
     withChar(`${appLabel(g)} · 해상도 ${g.resolution || '?'} · ${Math.round((g.size || 0) / 1024)}KB`, g),
-    `🟢 ${isUsage ? '최근 7일 쓴 기능' : '켠 기능'}(${on.length}): ${on.map(featureLabel).join(', ') || '없음'}`
+    `🟢 ${isUsage ? '최근 7일 쓴 기능' : '켠 기능'}(${on.length}): ${on.map(featureLabel).join(', ') || '없음'}`,
+    `⚙️ 최적화: ${optLabel(g) || '자료 없음(앱이 아직 보내지 않음)'}`
   ]
   return { embeds: [new EmbedBuilder().setTitle('👤 애드온 비로그인 사용자').setColor(0x00B894).setDescription(lines.join('\n'))] }
 }
@@ -362,4 +392,4 @@ const HELP = [
   '`!현황 명령어 [일수]` 슬래시 명령 사용량(기본 최근 7일)'
 ].join('\n')
 
-module.exports = { botStatus, addonStatus, commandStatus, buildCommandView, parseDays, HELP, featureView, characterSummary, charLabel }
+module.exports = { botStatus, addonStatus, commandStatus, buildCommandView, parseDays, HELP, featureView, characterSummary, charLabel, optimizationSummary, optLabel }

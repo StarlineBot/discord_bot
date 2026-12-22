@@ -174,10 +174,10 @@ function createUsage ({
       .map(c => c.name)
   }
 
-  // 최근 days일(오늘 포함, KST) 합계
-  function summary (days = 7) {
+  // 최근 days일(KST) 합계. endOffset: 며칠 전까지인지(0=오늘 포함, 1=어제까지)
+  function summary (days = 7, endOffset = 0) {
     flush()
-    const end = now().setZone(ZONE).startOf('day')
+    const end = now().setZone(ZONE).startOf('day').minus({ days: endOffset })
     const start = end.minus({ days: days - 1 })
     const dayKeys = new Set()
     const months = new Set()

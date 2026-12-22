@@ -26,7 +26,7 @@ def bundle(c):
 
 
 def test_extract_character():
-    assert extract_character(cfg()) == {"pack": PACK, "pet": True, "affinity": 30}  # 고른 캐릭터 호감도만
+    assert extract_character(cfg()) == {"pack": PACK, "pet": True, "affinity": 30, "alertVoice": True, "outfit": ""}  # 고른 캐릭터 호감도만
     assert extract_character(cfg(pack="")) == {"pack": "", "pet": True}  # 기본 목소리 → 호감도 없음
     assert extract_character({}) == {}  # 캐릭터 기능 전 앱
     assert extract_character({"voice": {}, "character": {}}) == {"pack": ""}
@@ -47,7 +47,7 @@ def test_saved_for_login_and_guest(client):
     token, _ = login(client)
     r = client.put("/settings", content=bundle(cfg()), headers={**auth(token), "If-Match": "0"})
     assert r.status_code == 200, r.text
-    assert client.app.state.db.get_settings("111")["character"] == {"pack": PACK, "pet": True, "affinity": 30}
+    assert client.app.state.db.get_settings("111")["character"] == {"pack": PACK, "pet": True, "affinity": 30, "alertVoice": True, "outfit": ""}
     iid = "a" * 32
     r = client.put("/guest/settings", content=bundle(cfg(pack="", pet=False)), headers={"X-Install-Id": iid})
     assert r.status_code == 204
@@ -67,5 +67,41 @@ def test_backfill_from_stored_bundle(settings):
     db.save_settings("2", 0, device=None, resolution=None, size=1, features={})  # 묶음 파일 없음 → 그대로 둠
     assert db.get_settings("1")["character"] is None
     create_app(settings, FakeDiscord())  # 서버 다시 시작 → 채움
-    assert db.get_settings("1")["character"] == {"pack": PACK, "pet": True, "affinity": 80}
+    assert db.get_settings("1")["character"] == {"pack": PACK, "pet": True, "affinity": 80, "alertVoice": True, "outfit": ""}
     assert db.get_settings("2")["character"] is None
+
+
+def test_alert_voice_and_outfit():
+    c = cfg()
+    c["character"].update(alertCharacterVoice=False, outfit={PACK: "frill_pajama", "화난 여성": "lab"})
+    got = extract_character(c)
+    assert got["pack"] == PACK and got["alertVoice"] is False and got["outfit"] == "frill_pajama"  # 고른 캐릭터 옷만
+    for bad in (3, None, "x" * 65, "a\nb"):
+        c["character"]["outfit"] = {PACK: bad}
+        assert "outfit" not in extract_character(c), bad
+    c["character"]["outfit"] = "x"
+    assert extract_character(c)["outfit"] == ""  # 표가 아니면 앱처럼 기본 옷
+
+
+def test_name_keyed_characters():
+    """시엘·베르타·비요른은 호감도·옷이 팩 이름이 아니라 캐릭터 이름으로 저장됨(앱 roster.py)."""
+    for pack, key in (("부드러운 남성", "시엘"), ("자연스러운 여성", "베르타"), ("무뚝뚝한 남성", "비요른")):
+        got = extract_character({"voice": {"pack": pack}, "character": {
+            "affinity": {key: {"value": 210}, pack: {"value": 5}}, "outfit": {key: "shirt", pack: "old"}}})
+        assert got["affinity"] == 210 and got["outfit"] == "shirt"
+
+
+def test_backfill_old_character_rows(settings):
+    """알림 목소리·옷을 뽑기 전에 저장된 행도 서버 시작 때 보관 묶음에서 다시 채운다."""
+    app = create_app(settings, FakeDiscord())
+    db = app.state.db
+    db.upsert_login("1", "a", "user")
+    db.save_settings("1", 0, device=None, resolution=None, size=1, features={}, character={"pack": "부드러운 남성"})
+    c = {"voice": {"pack": "부드러운 남성"}, "character": {"affinity": {"시엘": {"value": 60}}, "outfit": {"시엘": "hood_coat"}}}
+    (settings.settings_dir / "1.zip").write_bytes(bundle(c))
+    db.upsert_login("2", "b", "user")
+    db.save_settings("2", 0, device=None, resolution=None, size=1, features={}, character={"pack": ""})
+    assert db.settings_missing_character() == ["1"]  # 캐릭터를 안 고른 행은 채울 것 없음
+    create_app(settings, FakeDiscord())
+    assert db.get_settings("1")["character"] == {"pack": "부드러운 남성", "affinity": 60, "alertVoice": True, "outfit": "hood_coat"}
+    assert db.settings_missing_character() == []

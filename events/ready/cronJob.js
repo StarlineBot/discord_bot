@@ -22,6 +22,7 @@ const settings = require('../../modules/guildSettings')
 const catalog = require('../../modules/featureCatalog')
 const weeklySchedule = require('../../modules/weeklySchedule')
 const { sweepChannel } = require('../../modules/autoDelete')
+const { sendDailyReport } = require('../../modules/dailyReport')
 
 const botId = process.env.BOT_ID
 // 봇 로그·헬스체크 모니터 채널 (오미·거뿔보드는 이제 per-guild라 싱글턴 채널 없음)
@@ -517,4 +518,9 @@ module.exports = async (client) => {
 
   console.log('auctionFavoriteJob start!')
   auctionFavoriteJob.start()
+
+  // 제작자용 하루 요약(애드온·명령어 사용 현황) — config/bot.js dailyReportChannelId가 비어 있으면 아무것도 안 함
+  const dailyReportJob = new cron.CronJob('0 09 * * *', () => sendDailyReport(client), null, false, 'Asia/Seoul')
+  console.log('dailyReportJob start!')
+  dailyReportJob.start()
 }

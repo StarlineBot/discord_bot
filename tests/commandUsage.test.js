@@ -203,3 +203,14 @@ test('parseDays: 기본 7일, 숫자가 아니면 null', () => {
   expect(parseDays('abc')).toBeNull()
   expect(parseDays('0')).toBeNull()
 })
+
+test('summary endOffset: 어제까지 합계(오늘 제외)', () => {
+  const u = make()
+  at('2026-11-22T12:00:00')
+  u.record(ix(), 'ok', 10)
+  at('2026-11-23T12:00:00')
+  u.record(ix(), 'ok', 10)
+  u.record(ix(), 'ok', 10)
+  expect(u.summary(1, 1)).toMatchObject({ from: '2026-11-22', to: '2026-11-22', rows: [{ total: 1 }] })
+  expect(u.summary(7)).toMatchObject({ to: '2026-11-23', rows: [{ total: 3 }] })
+})

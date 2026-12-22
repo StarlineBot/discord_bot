@@ -122,10 +122,17 @@ def extract_optimization(cfg: dict) -> dict:
 MAX_PACK_LEN = 64
 
 
-def extract_character(cfg: dict) -> dict:
-    """캐릭터 사용 현황(명세 3.4.4) — 고른 캐릭터(voice.pack)·펫 띄우기(character.pet)·그 캐릭터 호감도.
+# 앱의 호감도·옷 저장 키는 보통 팩 이름과 같지만, 아래 캐릭터는 이름으로 저장한다(앱 character/roster.py의 key ≠ pack).
+CHARACTER_KEYS = {"부드러운 남성": "시엘", "자연스러운 여성": "베르타", "무뚝뚝한 남성": "비요른"}
+MAX_OUTFIT_LEN = 64
 
-    {"pack": str(빈 값 = 기본 목소리), "pet": bool|없음, "affinity": 숫자|없음}. 형식이 틀린 값은 뺀다.
+
+def extract_character(cfg: dict) -> dict:
+    """캐릭터 사용 현황(명세 3.4.4) — 고른 캐릭터(voice.pack)·펫 띄우기(character.pet)·그 캐릭터 호감도·옷, 알림 목소리.
+
+    {"pack": str(빈 값 = 캐릭터 안 고름), "pet": bool|없음, "affinity": 숫자|없음,
+     "alertVoice": bool(알림을 캐릭터 목소리로 — 앱 0.76.0부터 끌 수 있음, 값이 없으면 켬), "outfit": 옷 key("" = 기본 옷)}.
+    alertVoice·outfit은 캐릭터를 골랐을 때만. 형식이 틀린 값은 뺀다.
     호감도는 범위를 따지지 않고 앱이 준 숫자 그대로(캐릭터마다 최대가 다름 — 150·300 등, 앱이 관리. 사용자 결정 12-16).
     voice 섹션이 아예 없으면(캐릭터 기능 전 앱) 빈 dict.
     """
@@ -141,10 +148,17 @@ def extract_character(cfg: dict) -> dict:
             out["pet"] = ch["pet"]
         aff = ch.get("affinity")
         pack = out.get("pack")
-        if pack and isinstance(aff, dict) and isinstance(aff.get(pack), dict):
-            v = aff[pack].get("value")
+        key = CHARACTER_KEYS.get(pack, pack)
+        if pack and isinstance(aff, dict) and isinstance(aff.get(key), dict):
+            v = aff[key].get("value")
             if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
                 out["affinity"] = v
+        if pack:
+            out["alertVoice"] = ch.get("alertCharacterVoice") is not False
+            worn = ch.get("outfit")
+            outfit = worn.get(key, "") if isinstance(worn, dict) else ""
+            if isinstance(outfit, str) and len(outfit) <= MAX_OUTFIT_LEN and outfit.isprintable():
+                out["outfit"] = outfit
     return out
 
 

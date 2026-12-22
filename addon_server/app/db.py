@@ -184,13 +184,21 @@ class Database:
             return out
 
     def settings_missing_character(self) -> list[str]:
-        """캐릭터 현황 칸이 비어 있는 로그인 사용자(컬럼 추가 전에 올린 사람) — 보관된 묶음으로 채우기용."""
+        """캐릭터 현황 칸이 비었거나, 캐릭터를 골랐는데 알림 목소리·옷이 없는(그 값을 뽑기 전에 올린) 로그인 사용자
+        — 보관된 묶음으로 채우기용."""
         with self.connect() as conn:
-            return [r[0] for r in conn.execute("SELECT discord_id FROM settings WHERE character IS NULL")]
+            rows = conn.execute("SELECT discord_id, character FROM settings").fetchall()
+        out = []
+        for discord_id, raw in rows:
+            ch = json.loads(raw) if raw else None
+            if ch is None or (ch.get("pack") and "alertVoice" not in ch):
+                out.append(discord_id)
+        return out
 
     def set_settings_character(self, discord_id: str, character: dict) -> None:
+        """서버 시작 때(요청을 받기 전) 채우기 전용 — 다시 뽑은 값으로 덮어쓴다."""
         with self.connect() as conn:
-            conn.execute("UPDATE settings SET character=? WHERE discord_id=? AND character IS NULL",
+            conn.execute("UPDATE settings SET character=? WHERE discord_id=?",
                          (_char_json(character), discord_id))
 
     def backup_to(self, dest: Path) -> None:

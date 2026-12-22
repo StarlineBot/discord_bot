@@ -142,3 +142,18 @@ test('최적화: 사람별 표기·요약 줄(옵션별 켠 사람 수·배치),
     axios.get = orig
   }
 })
+
+test('캐릭터와 알림 목소리 분리·옷: 사용자 줄과 요약', () => {
+  const dare = '조용한 여성'
+  expect(charLabel(S({ pack: dare, affinity: 82, alertVoice: false, outfit: 'frill_pajama' }))).toBe('캐릭터: 다래 ♥82 👗 프릴 잠옷 원피스 · 알림은 기본 목소리')
+  expect(charLabel(S({ pack: dare, alertVoice: true, outfit: '' }))).toBe('캐릭터: 다래') // 보통 상태는 적지 않음
+  expect(charLabel(S({ pack: dare, outfit: 'new_dress' }))).toBe('캐릭터: 다래 👗 new_dress') // 모르는 옷은 key 그대로
+  const lines = characterSummary([
+    { s: S({ pack: dare, alertVoice: false, outfit: 'frill_pajama' }), guest: false },
+    { s: S({ pack: dare, alertVoice: true, outfit: 'frill_pajama' }), guest: true },
+    { s: S({ pack: '부드러운 남성', alertVoice: true, outfit: '' }), guest: true },
+    { s: S({ pack: dare }), guest: true }, // 새 값을 받기 전 자료 → 목소리·옷은 셈 안 함
+    { s: S({ pack: '' }), guest: true }
+  ])
+  expect(lines.slice(2)).toEqual(['🔈 알림 목소리 설정: 캐릭터 2명 · 기본 목소리 1명', '👗 옷: 다래 프릴 잠옷 원피스 2 · 시엘 기본 옷 1'])
+})

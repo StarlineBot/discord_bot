@@ -73,7 +73,7 @@
   - 새 앱: config.json 최상위 `featureUsage: {"<기능>": "YYYY-MM-DD"}`(기능별 마지막 실제 동작 날짜)가 있으면 **그것만** 저장합니다(최대 64개, 키 64자, 형식이 틀린 값은 버림).
   - 옛 앱(0.52.0 이하, `featureUsage` 없음): `{"<기능>": {"enabled": true/false}}` 값과 최상위 `...Enabled` 불값을 저장합니다(옛 키 `autofindV2`는 뺌).
 - `optimization`(봇 보기용, 사용자 결정 12-16): 앱이 config.json 최상위에 넣는 `optimizationUsage` 요약에서 불 값 `cpu`·`priority`·`tcp`·`rss`·`auto`·`advanced`·`graphics`와 CPU 배치 `layout`만 저장(형식 틀린 값은 버림). 네트워크 어댑터 이름·코어 수는 저장하지 않는다. 로그인·비로그인 둘 다.
-- `character`(봇 보기용, 명세 3.4.4 캐릭터 사용 현황): config.json의 `voice.pack`(고른 캐릭터, 빈 값 = 기본 목소리)·`character.pet`·`character.affinity.<고른 팩>.value`(0~100)만 `{pack, pet, affinity}`로 저장(형식 틀린 값은 뺌). 로그인·비로그인 둘 다. 칸이 생기기 전에 올린 로그인 사용자는 서버 시작 때 보관된 묶음에서 한 번 채우고, 비로그인은 다음 올림 때 채워진다.
+- `character`(봇 보기용, 명세 3.4.4 캐릭터 사용 현황): config.json의 `voice.pack`(고른 캐릭터, 빈 값 = 기본 목소리)·`character.pet`·`character.affinity.<캐릭터 key>.value`(범위 안 따짐)·`character.alertCharacterVoice`(알림을 캐릭터 목소리로, 없으면 켬)·`character.outfit.<캐릭터 key>`(옷, 빈 값 = 기본 옷)만 `{pack, pet, affinity, alertVoice, outfit}`로 저장(형식 틀린 값은 뺌). 캐릭터 key는 팩 이름과 같되 시엘·베르타·비요른은 이름(`bundle.CHARACTER_KEYS`). 로그인·비로그인 둘 다. 칸이 생기기 전에 올린 로그인 사용자는 서버 시작 때 보관된 묶음에서 한 번 채우고, 비로그인은 다음 올림 때 채워진다.
   - 봇 `!현황 애드온`은 날짜 값이면 서버가 받은 날(KST) 포함 최근 7일 안일 때만 🟢(미래 날짜는 받은 날로 봄), 불값이면 true일 때 🟢로 표시합니다.
 
 | 그 밖의 경로 | |

@@ -204,7 +204,7 @@ def create_app(settings: Settings | None = None, discord: DiscordOAuth | None = 
     def settings_file(discord_id: str) -> Path:
         return settings.settings_dir / f"{discord_id}.zip"
 
-    # 캐릭터 현황 칸 채우기(명세 3.4.4): 칸이 생기기 전에 올린 로그인 사용자는 보관된 묶음에서 한 번 읽어 채운다.
+    # 캐릭터 현황 칸 채우기(명세 3.4.4): 칸(또는 알림 목소리·옷 값)이 생기기 전에 올린 로그인 사용자는 보관된 묶음에서 한 번 읽어 채운다.
     # (비로그인은 묶음을 저장하지 않으므로 다음 올림 때 채워짐.) 실패해도 서버 시작은 막지 않는다.
     for uid in db.settings_missing_character():
         try:

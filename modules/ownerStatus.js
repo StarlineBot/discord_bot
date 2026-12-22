@@ -12,7 +12,7 @@ const guildRegistry = require('./guildRegistry')
 // 제작자 전용 '!현황' 명령의 화면 생성(봇 서버별 설정 / 애드온 사용자 현황).
 // 메시지 처리·권한 확인은 events/messageCreate/ownerStatus.js.
 
-const TEXT_LIMIT = 5500 // 디스코드: 한 메시지 임베드 글자 합 6000 제한
+const TEXT_LIMIT = 4000 // 디스코드: 임베드 설명 4096자 제한(넘으면 전송 자체가 실패)
 const INDENT = '　'
 
 // 글자 합 제한 안에서 넣을 수 있는 줄만, 남은 개수와 함께
@@ -96,7 +96,8 @@ async function fetchAddonUsers () {
 const GUEST_DAYS = 7
 const guestLabel = (g) => `guest-${g.install_id.slice(0, 8)}`
 // ── 캐릭터 사용 현황(애드온 명세 3.4.4) ──
-// 입력: settings/guest의 character {pack(빈 값=기본 목소리), pet, affinity} + features의 pet·character_voice(날짜)
+// 입력: settings/guest의 character {pack(고른 캐릭터, 빈 값=안 고름), pet, affinity, alertVoice, outfit} + features의 pet·character_voice(날짜)
+// 앱 0.76.0부터 캐릭터는 두고 알림만 기본 목소리로 들을 수 있다 → 캐릭터(pack)와 알림 목소리(alertVoice)는 따로 센다.
 const PACK_NAMES = {
   '조용한 여성': '다래',
   '부드러운 여성': '아리아',
@@ -107,6 +108,23 @@ const PACK_NAMES = {
   '부드러운 남성': '시엘', // 12-01 공개(11-30 전 이안 팩 이름이었지만 앱이 켤 때마다 자동 업데이트·이전하므로 시엘로 봄)
   '무뚝뚝한 남성': '비요른' // 12-07 녹음 팩(앱 미공개, 미리 넣어 둠)
   // '자연스러운 남성'은 폐기 예정 후보라 표에 없음 → 팩 이름 그대로 표시
+}
+// 옷 key → 이름(앱 character/outfits.py). 모르는 key는 key 그대로 표시
+const OUTFIT_NAMES = {
+  frill_pajama: '프릴 잠옷 원피스', // 다래
+  white_offshoulder: '하얀 오프숄더 프릴 원피스',
+  tshirt: '티셔츠 차림', // 아리아
+  summer_dress: '가벼운 여름 드레스',
+  lab: '연구실 차림', // 레나
+  red_dress: '빨간 원피스',
+  vest_tie: '넥타이 조끼', // 이안
+  guild_uniform: '길드 고위 정복',
+  hood_coat: '흰 후드 코트', // 시엘
+  knit_muffler: '니트 머플러',
+  shirt: '걷어 올린 셔츠', // 비요른
+  formal: '북부 대공 예복',
+  knit: '오프숄더 니트', // 베르타
+  gold_gown: '금빛 자수 드레스'
 }
 const hasChar = (s) => !!(s && s.character && typeof s.character.pack === 'string')
 const charName = (pack) => pack === '' ? '기본' : (PACK_NAMES[pack] || pack) // 모르는 팩은 팩 이름 그대로
@@ -127,12 +145,22 @@ function affinityOf (s) {
   if (s.character.pack === '' || typeof v !== 'number' || !Number.isFinite(v)) return null
   return Math.floor(v)
 }
-// 사용자 줄 캐릭터 칸: '캐릭터: 다래(펫) ♥82' — 호감도는 사람마다 지금 고른 캐릭터 기준
+// 지금 고른 캐릭터가 입은 옷 이름. 캐릭터를 안 골랐거나 서버가 옷을 뽑기 전 자료면 null
+function outfitOf (s) {
+  const v = s.character.outfit
+  if (s.character.pack === '' || typeof v !== 'string') return null
+  return v === '' ? '기본 옷' : (OUTFIT_NAMES[v] || v)
+}
+// 캐릭터는 골랐지만 알림은 기본 목소리로 듣는지
+const alertVoiceOff = (s) => s.character.pack !== '' && s.character.alertVoice === false
+// 사용자 줄 캐릭터 칸: '캐릭터: 다래(펫) ♥82 👗 프릴 잠옷 원피스 · 알림은 기본 목소리' — 호감도·옷은 지금 고른 캐릭터 기준,
+// 기본 옷·캐릭터 목소리(보통 상태)는 적지 않는다
 function charLabel (s) {
   if (!hasChar(s)) return null
   const pet = s.character.pack !== '' && petOn(s) ? '(펫)' : ''
   const aff = affinityOf(s)
-  return `캐릭터: ${charName(s.character.pack)}${pet}${aff === null ? '' : ` ♥${aff}`}`
+  const outfit = s.character.outfit ? ` 👗 ${outfitOf(s)}` : ''
+  return `캐릭터: ${charName(s.character.pack)}${pet}${aff === null ? '' : ` ♥${aff}`}${outfit}${alertVoiceOff(s) ? ' · 알림은 기본 목소리' : ''}`
 }
 const withChar = (base, s) => { const c = charLabel(s); return c ? `${base} · ${c}` : base }
 
@@ -152,10 +180,26 @@ function characterSummary (entries) {
   const pets = withData.filter(e => e.s.character.pack !== '' && petOn(e.s)).length
   const voices = withData.filter(e => voiceOn(e.s)).length
   // 호감도는 구간 분포 대신 사용자 줄마다 '♥값'으로 표시(charLabel)
-  return [
+  const lines = [
     `🎭 캐릭터: ${chars.join(' · ')}`,
     `🐾 펫 띄움 ${pets}명 · 🔔 캐릭터 목소리 알림 ${voices}명`
   ]
+  // 알림 목소리 설정(캐릭터를 고른 사람만) — 위 '목소리 알림'은 최근 7일에 실제로 울린 사람, 이건 지금 스위치 상태
+  const withVoice = withData.filter(e => e.s.character.pack !== '' && typeof e.s.character.alertVoice === 'boolean')
+  if (withVoice.length) {
+    const off = withVoice.filter(e => alertVoiceOff(e.s)).length
+    lines.push(`🔈 알림 목소리 설정: 캐릭터 ${withVoice.length - off}명 · 기본 목소리 ${off}명`)
+  }
+  // 옷: '다래 프릴 잠옷 원피스 2' 꼴, 많은 순
+  const outfits = new Map()
+  for (const { s } of withData) {
+    const o = outfitOf(s)
+    if (o === null) continue
+    const label = `${charName(s.character.pack)} ${o}`
+    outfits.set(label, (outfits.get(label) || 0) + 1)
+  }
+  if (outfits.size) lines.push(`👗 옷: ${[...outfits.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([l, n]) => `${l} ${n}`).join(' · ')}`)
+  return lines
 }
 
 // ── 최적화 옵션 사용 현황(사용자 결정 12-16) ──
@@ -364,7 +408,7 @@ function buildCommandView (s, client) {
 
   // 요약 줄(에러·느림·0회·서버별)은 꼭 보이게 남기고, 순위 목록을 남은 자리만큼만 넣는다
   const extraText = extra.join('\n')
-  const { shown, rest } = fitLines(lines, Math.min(TEXT_LIMIT, 4000) - extraText.length - 20)
+  const { shown, rest } = fitLines(lines, TEXT_LIMIT - extraText.length - 20)
   const body = [shown.join('\n') + (rest ? `\n… 외 ${rest}개` : ''), extraText].filter(Boolean).join('\n\n')
 
   const total = s.rows.reduce((a, r) => a + r.total, 0)
@@ -392,4 +436,4 @@ const HELP = [
   '`!현황 명령어 [일수]` 슬래시 명령 사용량(기본 최근 7일)'
 ].join('\n')
 
-module.exports = { botStatus, addonStatus, commandStatus, buildCommandView, parseDays, HELP, featureView, characterSummary, charLabel, optimizationSummary, optLabel }
+module.exports = { fetchAddonUsers, recentGuests, guestLabel, onFeatures, fitLines, kst, GUEST_DAYS, botStatus, addonStatus, commandStatus, buildCommandView, parseDays, HELP, featureView, characterSummary, charLabel, optimizationSummary, optLabel }

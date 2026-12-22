@@ -433,7 +433,8 @@ const HELP = [
   '`!현황 봇 <서버 이름 일부>` 그 서버 설정 자세히',
   '`!현황 애드온` 애드온 사용자별 접속·동기화',
   '`!현황 애드온 <이름 일부>` 그 사용자 자세히',
-  '`!현황 명령어 [일수]` 슬래시 명령 사용량(기본 최근 7일)'
+  '`!현황 명령어 [일수]` 슬래시 명령 사용량(기본 최근 7일)',
+  '`!현황 요약` 매일 아침 올리는 하루 요약을 지금 보기'
 ].join('\n')
 
-module.exports = { fetchAddonUsers, recentGuests, guestLabel, onFeatures, fitLines, kst, GUEST_DAYS, botStatus, addonStatus, commandStatus, buildCommandView, parseDays, HELP, featureView, characterSummary, charLabel, optimizationSummary, optLabel }
+module.exports = { fetchAddonUsers, recentGuests, guestLabel, onFeatures, fitLines, kst, GUEST_DAYS, OPT_LABELS, hasChar, hasOpt, charName, petOn, voiceOn, alertVoiceOff, outfitOf, botStatus, addonStatus, commandStatus, buildCommandView, parseDays, HELP, featureView, characterSummary, charLabel, optimizationSummary, optLabel }

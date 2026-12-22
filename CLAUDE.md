@@ -62,7 +62,7 @@ DB 없음. 영속 상태는 전부 `static/json/*.json` 파일(gitignore). 각 �
 ### 스케줄링 (cron)
 `events/ready/cronJob.js`가 봇 기동 시 cron 잡들을 건다. **dev/prod 분기 관례**: production은 실제 스케줄(예: `'0 07 * * *'`), development는 즉시 확인용으로 `'* * * * *'`(매분) 등으로 바꾼다. 시간대는 `luxon`으로 `Asia/Seoul` 고정. cron이 특정 길드만 건드려야 하면 `getDevGuildId()`를 기준으로 쓴다.
 
-제작자용 하루 요약(`modules/dailyReport.js`)은 매일 09:00에 `config/bot.js`의 `dailyReportChannelId` 채널로 애드온·명령어 사용 현황을 올린다(비어 있으면 off). 앱에 캐릭터·옷이 추가되면 `modules/ownerStatus.js`의 `PACK_NAMES`·`OUTFIT_NAMES`와 `addon_server/app/bundle.py`의 `CHARACTER_KEYS`(앱에서 key ≠ 팩 이름인 캐릭터)를 맞춘다.
+제작자용 하루 요약(`modules/dailyReport.js`)은 매일 09:00에 `config/bot.js`의 `dailyReportChannelId` 채널로 애드온·명령어 사용 현황을 올린다(비어 있으면 off, `!현황 요약`으로 바로 볼 수 있음). 앱에 캐릭터·옷이 추가되면 `modules/ownerStatus.js`의 `PACK_NAMES`·`OUTFIT_NAMES`(기능 키는 `dailyReport.js`의 `FEATURE_NAMES`)와 `addon_server/app/bundle.py`의 `CHARACTER_KEYS`(앱에서 key ≠ 팩 이름인 캐릭터)를 맞춘다.
 
 ### 이미지 렌더링
 사용자에게 보여주는 상당수 결과(요리정보, 주간일정 달력 등)는 텍스트가 아니라 **`@napi-rs/canvas`로 직접 그린 이미지**로 전송한다(`AttachmentBuilder`). 폰트는 `static/fonts/NanumGothic-*.ttf`, 아이콘은 `static/img/`. (과거 express+HTML→이미지 방식은 폐기됨 — `index.js` 하단 주석 참고.) devDependency의 puppeteer는 CI/배포에서 Chromium 다운로드를 건너뛴다.

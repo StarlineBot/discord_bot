@@ -26,7 +26,7 @@ module.exports = async (message) => {
     else payload = { content: HELP }
 
     try {
-      for (const p of [payload].flat()) await message.author.send({ ...p, allowedMentions: { parse: [] } })
+      await message.author.send({ ...payload, allowedMentions: { parse: [] } })
     } catch (e) {
       console.error('[!현황] DM 전송 실패:', e.message)
     }

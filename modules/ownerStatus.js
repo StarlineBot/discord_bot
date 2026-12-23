@@ -385,7 +385,7 @@ function guildName (client, guildId) {
 }
 
 // summary(commandUsage.summary 결과) → 임베드. client는 서버 이름 표시용(없어도 됨)
-function buildCommandView (s, client) {
+function buildCommandView (s, client, limit = TEXT_LIMIT) {
   const users = (r) => s.userCounting && r.users ? ` · ${r.users}명` : ''
   const lines = []
   if (!s.rows.length) {
@@ -408,7 +408,7 @@ function buildCommandView (s, client) {
 
   // 요약 줄(에러·느림·0회·서버별)은 꼭 보이게 남기고, 순위 목록을 남은 자리만큼만 넣는다
   const extraText = extra.join('\n')
-  const { shown, rest } = fitLines(lines, TEXT_LIMIT - extraText.length - 20)
+  const { shown, rest } = fitLines(lines, limit - extraText.length - 20)
   const body = [shown.join('\n') + (rest ? `\n… 외 ${rest}개` : ''), extraText].filter(Boolean).join('\n\n')
 
   const total = s.rows.reduce((a, r) => a + r.total, 0)
@@ -416,7 +416,7 @@ function buildCommandView (s, client) {
   notes.push(s.userCounting ? '사람 수는 하루 단위 합(여러 날 쓴 사람은 중복)' : '사람 수 집계 꺼짐(USAGE_SALT 없음)')
   return {
     embeds: [new EmbedBuilder().setTitle(`📊 명령어 사용량 (최근 ${s.days}일, 제작자 제외)`).setColor(0xF39C12)
-      .setDescription(body.slice(0, 4096) || '기록된 사용이 없어요')
+      .setDescription(body.slice(0, limit) || '기록된 사용이 없어요')
       .setFooter({ text: `${notes.join(' · ')} · 다른 기간: !현황 명령어 <일수>` })]
   }
 }

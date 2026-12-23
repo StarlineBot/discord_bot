@@ -1,3 +1,5 @@
+const fs = require('node:fs')
+const path = require('node:path')
 const { EmbedBuilder } = require('discord.js')
 const { DateTime } = require('luxon')
 const { dailyReportChannelId } = require('../config/bot')
@@ -7,14 +9,21 @@ const {
   hasChar, hasOpt, charName, petOn, voiceOn, alertVoiceOff, outfitOf, buildCommandView
 } = require('./ownerStatus')
 
-// 제작자용 하루 요약 — 매일 09:00(KST) config/bot.js dailyReportChannelId 채널에 올린다('!현황 요약'이면 바로 DM으로).
+// 제작자용 하루 요약 — 매일 09:00(KST) config/bot.js dailyReportChannelId 채널의 메시지 하나를 수정한다(없으면 새로 올림).
+// '!현황 요약'이면 같은 내용을 바로 DM으로.
 //  1) 애드온: 무엇을 몇 명이 쓰는지(기능·캐릭터·옷·목소리·최적화·버전) — 사람별은 '!현황 애드온'으로 본다
 //  2) 명령어: 어제 하루 + 어제까지 7일
 // 애드온의 '하루' = 어제 0시(KST)부터 지금까지. 앱은 기능마다 '마지막으로 쓴 날'만 보내므로, 어제 쓰고 오늘 새벽에도
 // 쓴 사람은 날짜가 오늘로 바뀌어 있다 → 어제 하루로 자르면 그 사람이 빠진다.
 
-const YESTERDAY_LIMIT = 1200 // 한 메시지 임베드 글자 합 6000 제한(7일 임베드가 최대 4100자 안팎)
-const SECTION_LIMIT = 600 // 전체 요약 구역 하나의 글자 수(구역 6개 합이 설명 4096자 안에 들게)
+const STATE_FILE = path.join(__dirname, '..', 'static', 'json', 'dailyReport.json') // { channelId, messageId }
+const UNKNOWN_MESSAGE = 10008 // 디스코드 오류 코드: 메시지가 지워짐
+
+// 한 메시지의 임베드 글자 합은 6000자까지 → 임베드 3개(애드온·어제 명령어·7일 명령어)가 나눠 쓴다(나머지는 제목·꼬리말 몫)
+const ADDON_LIMIT = 2600
+const YESTERDAY_LIMIT = 900
+const WEEK_LIMIT = 1900
+const SECTION_LIMIT = 550 // 애드온 요약 구역 하나의 글자 수
 
 // 앱 featureUsage 키 → 이름(애드온 명세 3.4.2). 여기 있는 기능은 아무도 안 써도 0명으로 보여 준다. 모르는 키는 그대로 표시.
 const FEATURE_NAMES = {
@@ -115,7 +124,7 @@ function buildAddonDigest (users, guests, now = DateTime.now()) {
   ]
   const date = now.setZone('Asia/Seoul').setLocale('ko').toFormat('MM월 dd일 (ccc)')
   const overall = new EmbedBuilder().setTitle(`📱 애드온 하루 요약 · ${date}`).setColor(0x00B894)
-    .setDescription(sections.join('\n\n').slice(0, 4096))
+    .setDescription(fitLines(sections.join('\n\n').split('\n'), ADDON_LIMIT).shown.join('\n'))
     .setFooter({ text: `전체 로그인 ${users.length}명 · 인원·비율은 어제 0시(KST)부터 접속한 사람 기준 · 사람별: !현황 애드온` })
 
   return { embeds: [overall] }
@@ -128,37 +137,58 @@ function buildCommandDigest (client, usage = commandUsage) {
   const { shown, rest } = fitLines(lines, YESTERDAY_LIMIT)
   const day = new EmbedBuilder().setTitle(`📊 어제 명령어 사용 · ${y.to.slice(5)} · 총 ${total}회`).setColor(0xF39C12)
     .setDescription((shown.join('\n') || '어제는 기록된 사용이 없어요') + (rest ? `\n… 외 ${rest}개` : ''))
-  return { embeds: [day, ...buildCommandView(usage.summary(7, 1), client).embeds] }
+  return { embeds: [day, ...buildCommandView(usage.summary(7, 1), client, WEEK_LIMIT).embeds] }
 }
 
-// 보낼 메시지 목록. 한쪽이 실패해도 다른 쪽은 만든다
+// 메시지 하나(애드온 + 명령어 임베드). 한쪽이 실패해도 다른 쪽은 만들고, 실패는 본문 글로 알린다
 async function buildReport (client) {
   const parts = [
     ['애드온', async () => {
       const { users, guests } = await fetchAddonUsers()
-      return [buildAddonDigest(users, guests)]
+      return buildAddonDigest(users, guests)
     }],
-    ['명령어', async () => [buildCommandDigest(client)]]
+    ['명령어', async () => buildCommandDigest(client)]
   ]
-  const messages = []
+  const embeds = []
+  const failed = []
   for (const [name, build] of parts) {
     try {
-      messages.push(...await build())
+      embeds.push(...(await build()).embeds)
     } catch (e) {
       console.error(`[하루 요약] ${name} 만들기 실패:`, e.message)
-      messages.push({ content: `⚠️ ${name} 현황을 가져오지 못했어요 (${e.code || e.message})` })
+      failed.push(`⚠️ ${name} 현황을 가져오지 못했어요 (${e.code || e.message})`)
     }
   }
-  return messages
+  return { content: failed.join('\n'), embeds } // content는 빈 값이라도 넣는다 — 수정할 때 어제의 실패 글이 지워지게
 }
 
-async function sendDailyReport (client, channelId = dailyReportChannelId) {
+function readState (file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')) || {}
+  } catch (e) {
+    return {}
+  }
+}
+
+// 채널에 메시지 하나만 유지: 지난번 메시지가 있으면 수정, 없으면(처음·지워짐·채널 바뀜) 새로 올린다
+async function sendDailyReport (client, { channelId = dailyReportChannelId, stateFile = STATE_FILE } = {}) {
   if (!channelId) return
   try {
     const channel = await client.channels.fetch(channelId)
-    for (const payload of await buildReport(client)) {
-      await channel.send({ ...payload, allowedMentions: { parse: [] } })
+    const payload = { ...await buildReport(client), allowedMentions: { parse: [] } }
+    const state = readState(stateFile)
+    if (state.channelId === channelId && state.messageId) {
+      try {
+        const old = await channel.messages.fetch(state.messageId)
+        await old.edit(payload)
+        return
+      } catch (e) {
+        if (e.code !== UNKNOWN_MESSAGE) throw e // 일시 오류에 새로 올리면 메시지가 두 개가 되므로 다음 날 다시 시도
+      }
     }
+    const msg = await channel.send(payload)
+    fs.mkdirSync(path.dirname(stateFile), { recursive: true })
+    fs.writeFileSync(stateFile, JSON.stringify({ channelId, messageId: msg.id }, null, 2))
   } catch (e) {
     console.error('[하루 요약] 전송 실패(채널 권한 확인):', e.message)
   }

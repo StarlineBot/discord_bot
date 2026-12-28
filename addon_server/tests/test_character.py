@@ -84,8 +84,9 @@ def test_alert_voice_and_outfit():
 
 
 def test_name_keyed_characters():
-    """시엘·베르타·비요른은 호감도·옷이 팩 이름이 아니라 캐릭터 이름으로 저장됨(앱 roster.py)."""
-    for pack, key in (("부드러운 남성", "시엘"), ("자연스러운 여성", "베르타"), ("무뚝뚝한 남성", "비요른")):
+    """시엘·베르타·비요른·모나는 호감도·옷이 팩 이름이 아니라 캐릭터 이름으로 저장됨(앱 roster.py)."""
+    for pack, key in (("부드러운 남성", "시엘"), ("자연스러운 여성", "베르타"), ("무뚝뚝한 남성", "비요른"),
+                      ("발랄한 여성", "모나")):
         got = extract_character({"voice": {"pack": pack}, "character": {
             "affinity": {key: {"value": 210}, pack: {"value": 5}}, "outfit": {key: "shirt", pack: "old"}}})
         assert got["affinity"] == 210 and got["outfit"] == "shirt"
@@ -105,3 +106,15 @@ def test_backfill_old_character_rows(settings):
     create_app(settings, FakeDiscord())
     assert db.get_settings("1")["character"] == {"pack": "부드러운 남성", "affinity": 60, "alertVoice": True, "outfit": "hood_coat"}
     assert db.settings_missing_character() == []
+
+
+def test_backfill_character_added_later(settings):
+    """CHARACTER_KEYS에 넣기 전에 올린 캐릭터(모나)는 호감도·옷이 빠진 채 저장돼 있음 → 서버 시작 때 다시 채운다."""
+    db = create_app(settings, FakeDiscord()).state.db
+    db.upsert_login("1", "a", "user")
+    db.save_settings("1", 0, device=None, resolution=None, size=1, features={},
+                     character={"pack": "발랄한 여성", "alertVoice": True, "outfit": ""})
+    (settings.settings_dir / "1.zip").write_bytes(bundle(
+        {"voice": {"pack": "발랄한 여성"}, "character": {"affinity": {"모나": {"value": 12}}, "outfit": {"모나": "hoodie"}}}))
+    create_app(settings, FakeDiscord())
+    assert db.get_settings("1")["character"] == {"pack": "발랄한 여성", "affinity": 12, "alertVoice": True, "outfit": "hoodie"}

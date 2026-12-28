@@ -11,6 +11,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .bundle import CHARACTER_KEYS
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
   discord_id TEXT PRIMARY KEY,
@@ -184,14 +186,16 @@ class Database:
             return out
 
     def settings_missing_character(self) -> list[str]:
-        """캐릭터 현황 칸이 비었거나, 캐릭터를 골랐는데 알림 목소리·옷이 없는(그 값을 뽑기 전에 올린) 로그인 사용자
+        """캐릭터 현황 칸이 비었거나, 캐릭터를 골랐는데 알림 목소리·옷이 없거나(그 값을 뽑기 전에 올림),
+        이름으로 저장되는 캐릭터인데 호감도가 없는(CHARACTER_KEYS에 넣기 전에 올림) 로그인 사용자
         — 보관된 묶음으로 채우기용."""
         with self.connect() as conn:
             rows = conn.execute("SELECT discord_id, character FROM settings").fetchall()
         out = []
         for discord_id, raw in rows:
             ch = json.loads(raw) if raw else None
-            if ch is None or (ch.get("pack") and "alertVoice" not in ch):
+            if ch is None or (ch.get("pack") and "alertVoice" not in ch) \
+                    or (ch.get("pack") in CHARACTER_KEYS and "affinity" not in ch):
                 out.append(discord_id)
         return out
 

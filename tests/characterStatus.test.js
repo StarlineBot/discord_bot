@@ -56,6 +56,7 @@ test('사용자 줄 표기', () => {
   expect(charLabel(S({ pack: '자연스러운 여성' }, { pet: '2026-11-01' }))).toBe('캐릭터: 베르타')
   expect(charLabel(S({ pack: '부드러운 남성' }))).toBe('캐릭터: 시엘')
   expect(charLabel(S({ pack: '무뚝뚝한 남성' }))).toBe('캐릭터: 비요른')
+  expect(charLabel(S({ pack: '발랄한 여성', affinity: 12, outfit: 'hoodie' }))).toBe('캐릭터: 모나 ♥12 👗 후드티와 레깅스')
   expect(charLabel(S({ pack: '자연스러운 남성' }))).toBe('캐릭터: 자연스러운 남성') // 표에 없는 팩은 이름 그대로
   expect(charLabel(S(null))).toBeNull()
   expect(charLabel(S({ pack: 7 }))).toBeNull() // 형식 틀림 무시

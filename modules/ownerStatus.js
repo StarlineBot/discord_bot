@@ -106,7 +106,8 @@ const PACK_NAMES = {
   '장난스러운 남성': 'Starline',
   '자연스러운 여성': '베르타', // 12-05부터 베르타 팩
   '부드러운 남성': '시엘', // 12-01 공개(11-30 전 이안 팩 이름이었지만 앱이 켤 때마다 자동 업데이트·이전하므로 시엘로 봄)
-  '무뚝뚝한 남성': '비요른' // 12-07 녹음 팩(앱 미공개, 미리 넣어 둠)
+  '무뚝뚝한 남성': '비요른',
+  '발랄한 여성': '모나' // 12-27 공개
   // '자연스러운 남성'은 폐기 예정 후보라 표에 없음 → 팩 이름 그대로 표시
 }
 // 옷 key → 이름(앱 character/outfits.py). 모르는 key는 key 그대로 표시
@@ -124,7 +125,9 @@ const OUTFIT_NAMES = {
   shirt: '걷어 올린 셔츠', // 비요른
   formal: '북부 대공 예복',
   knit: '오프숄더 니트', // 베르타
-  gold_gown: '금빛 자수 드레스'
+  gold_gown: '금빛 자수 드레스',
+  hoodie: '후드티와 레깅스', // 모나
+  white_gothic: '흰 블라우스 고스로리'
 }
 const hasChar = (s) => !!(s && s.character && typeof s.character.pack === 'string')
 const charName = (pack) => pack === '' ? '기본' : (PACK_NAMES[pack] || pack) // 모르는 팩은 팩 이름 그대로

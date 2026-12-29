@@ -6,12 +6,12 @@ const { dailyReportChannelId } = require('../config/bot')
 const commandUsage = require('./commandUsage')
 const {
   fetchAddonUsers, recentGuests, featureView, onFeatures, fitLines, GUEST_DAYS, OPT_LABELS,
-  hasChar, hasOpt, charName, petOn, voiceOn, alertVoiceOff, outfitOf, buildCommandView
+  hasChar, hasOpt, charName, petOn, voiceOn, alertVoiceOff, outfitOf, minigameLines, buildCommandView
 } = require('./ownerStatus')
 
 // 제작자용 하루 요약 — 매일 09:00(KST) config/bot.js dailyReportChannelId 채널의 메시지 하나를 수정한다(없으면 새로 올림).
 // '!현황 요약'이면 같은 내용을 바로 DM으로.
-//  1) 애드온: 무엇을 몇 명이 쓰는지(기능·캐릭터·옷·목소리·최적화·버전) — 사람별은 '!현황 애드온'으로 본다
+//  1) 애드온: 무엇을 몇 명이 쓰는지(기능·캐릭터·옷·목소리·미니게임·최적화·버전) — 사람별은 '!현황 애드온'으로 본다
 //  2) 명령어: 어제 하루 + 어제까지 7일
 // 애드온의 '하루' = 어제 0시(KST)부터 지금까지. 앱은 기능마다 '마지막으로 쓴 날'만 보내므로, 어제 쓰고 오늘 새벽에도
 // 쓴 사람은 날짜가 오늘로 바뀌어 있다 → 어제 하루로 자르면 그 사람이 빠진다.
@@ -117,6 +117,7 @@ function buildAddonDigest (users, guests, now = DateTime.now()) {
         ...(voiceKnown.length ? [`알림 목소리 설정: 캐릭터 ${voiceKnown.length - voiceOff}명 · 기본 목소리 ${voiceOff}명`] : [])
       ])
       : []),
+    ...section(`🎮 미니게임 (최근 ${GUEST_DAYS}일 접속자의 지금까지 합)`, minigameLines(week.filter(p => p.s).map(p => p.s))),
     ...(opts.length
       ? barSection(`⚙️ 켜 둔 최적화 (자료 있는 ${opts.length}명)`, tally(opts.flatMap(s => OPT_LABELS.filter(([k]) => s.optimization[k] === true).map(([, name]) => name)), OPT_LABELS.map(([, name]) => name)), opts.length)
       : []),

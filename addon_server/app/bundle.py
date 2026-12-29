@@ -126,13 +126,33 @@ MAX_PACK_LEN = 64
 CHARACTER_KEYS = {"부드러운 남성": "시엘", "자연스러운 여성": "베르타", "무뚝뚝한 남성": "비요른",
                   "발랄한 여성": "모나"}
 MAX_OUTFIT_LEN = 64
+# 미니게임 플레이 기록(앱 0.78.3부터, 앱 docs/minigame-spec.md 15-4절) — 게임 key·값 이름
+MINIGAME_KEYS = ("num", "fen", "sea", "catch", "pairs", "pop")
+MINIGAME_FIELDS = ("start", "done", "seconds", "asked")
+MAX_COUNT = 10**9
+
+
+def _minigames(raw) -> dict:
+    """{게임 key: {start 시작한 판, done 끝까지 한 판, seconds 한 시간(초), asked 부탁으로 시작한 판}} — 모르는 key·깨진 값은 뺀다."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for key in MINIGAME_KEYS:
+        item = raw.get(key)
+        if not isinstance(item, dict):
+            continue
+        values = {f: item[f] for f in MINIGAME_FIELDS if type(item.get(f)) is int and 0 <= item[f] <= MAX_COUNT}
+        if values:
+            out[key] = values
+    return out
 
 
 def extract_character(cfg: dict) -> dict:
     """캐릭터 사용 현황(명세 3.4.4) — 고른 캐릭터(voice.pack)·펫 띄우기(character.pet)·그 캐릭터 호감도·옷, 알림 목소리.
 
     {"pack": str(빈 값 = 캐릭터 안 고름), "pet": bool|없음, "affinity": 숫자|없음,
-     "alertVoice": bool(알림을 캐릭터 목소리로 — 앱 0.76.0부터 끌 수 있음, 값이 없으면 켬), "outfit": 옷 key("" = 기본 옷)}.
+     "alertVoice": bool(알림을 캐릭터 목소리로 — 앱 0.76.0부터 끌 수 있음, 값이 없으면 켬), "outfit": 옷 key("" = 기본 옷),
+     "minigames": 미니게임 플레이 기록(_minigames, 있을 때만 — 캐릭터를 안 골라도 들어감)}.
     alertVoice·outfit은 캐릭터를 골랐을 때만. 형식이 틀린 값은 뺀다.
     호감도는 범위를 따지지 않고 앱이 준 숫자 그대로(캐릭터마다 최대가 다름 — 150·300 등, 앱이 관리. 사용자 결정 12-16).
     voice 섹션이 아예 없으면(캐릭터 기능 전 앱) 빈 dict.
@@ -154,6 +174,9 @@ def extract_character(cfg: dict) -> dict:
             v = aff[key].get("value")
             if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
                 out["affinity"] = v
+        games = _minigames(ch.get("minigamePlays"))
+        if games:
+            out["minigames"] = games
         if pack:
             out["alertVoice"] = ch.get("alertCharacterVoice") is not False
             worn = ch.get("outfit")

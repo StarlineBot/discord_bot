@@ -232,6 +232,29 @@ function optimizationSummary (entries) {
 }
 const optLine = (s) => { const t = optLabel(s); return t ? `\n${INDENT}⚙️ ${t}` : '' }
 
+// ── 미니게임 플레이 기록(앱 0.78.3부터, 앱 docs/minigame-spec.md 15-4절) ──
+// character.minigames.<key> = { start 시작한 판, done 끝까지 한 판, seconds 한 시간(초), asked 동행 부탁으로 시작한 판 } — 지금까지의 합
+const MINIGAME_NAMES = { num: '숫자 채우기', fen: '울타리 잇기', sea: '동행 자리 찾기', catch: '쏟은 것 담기', pairs: '짝 맞추기', pop: '비눗방울 터뜨리기' }
+function playTime (seconds) {
+  const min = Math.floor(seconds / 60)
+  if (min < 1) return '1분 미만'
+  const h = Math.floor(min / 60)
+  return [h ? `${h}시간` : '', min % 60 ? `${min % 60}분` : ''].filter(Boolean).join(' ')
+}
+// 게임마다 한 줄, 많이 한 순. 한 판이라도 시작한 사람만 센다(아무도 없는 게임은 줄 없음)
+function minigameLines (list) {
+  return Object.entries(MINIGAME_NAMES).map(([key, name]) => {
+    const plays = list.map(s => s?.character?.minigames?.[key]).filter(p => p && p.start > 0)
+    const sum = (field) => plays.reduce((a, p) => a + (p[field] || 0), 0)
+    return { name, people: plays.length, start: sum('start'), done: sum('done'), seconds: sum('seconds'), asked: sum('asked') }
+  }).filter(g => g.people).sort((a, b) => b.start - a.start)
+    .map(g => `· ${g.name} ${g.people}명 · ${g.start}판 · 끝까지 ${Math.round(g.done / g.start * 100)}% · ${playTime(g.seconds)} · 부탁 ${Math.round(g.asked / g.start * 100)}%`)
+}
+function minigameSummary (entries) {
+  const lines = minigameLines(entries.map(e => e.s))
+  return lines.length ? ['🎮 미니게임(지금까지 합):', ...lines] : []
+}
+
 const recentGuests = (guests) => {
   const since = DateTime.now().minus({ days: GUEST_DAYS })
   return guests.filter(g => g.updated && DateTime.fromISO(g.updated) >= since)
@@ -300,7 +323,7 @@ function addonSummary (users, guests = []) {
   const since = DateTime.now().minus({ days: GUEST_DAYS })
   const recentLogin = users.filter(u => u.settings && u.last_seen && DateTime.fromISO(u.last_seen) >= since)
   const entries = [...recentLogin.map(u => ({ s: u.settings, guest: false })), ...recent.map(g => ({ s: g, guest: true }))]
-  lines.unshift(`👤 비로그인 ${recent.length}명(최근 ${GUEST_DAYS}일)`, ...characterSummary(entries), ...optimizationSummary(entries))
+  lines.unshift(`👤 비로그인 ${recent.length}명(최근 ${GUEST_DAYS}일)`, ...characterSummary(entries), ...optimizationSummary(entries), ...minigameSummary(entries))
   const { shown, rest } = fitLines(lines)
   const synced = users.filter(u => u.settings).length
   return {
@@ -440,4 +463,4 @@ const HELP = [
   '`!현황 요약` 매일 아침 올리는 하루 요약을 지금 보기'
 ].join('\n')
 
-module.exports = { fetchAddonUsers, recentGuests, guestLabel, onFeatures, fitLines, kst, GUEST_DAYS, OPT_LABELS, hasChar, hasOpt, charName, petOn, voiceOn, alertVoiceOff, outfitOf, botStatus, addonStatus, commandStatus, buildCommandView, parseDays, HELP, featureView, characterSummary, charLabel, optimizationSummary, optLabel }
+module.exports = { minigameLines, minigameSummary, fetchAddonUsers, recentGuests, guestLabel, onFeatures, fitLines, kst, GUEST_DAYS, OPT_LABELS, hasChar, hasOpt, charName, petOn, voiceOn, alertVoiceOff, outfitOf, botStatus, addonStatus, commandStatus, buildCommandView, parseDays, HELP, featureView, characterSummary, charLabel, optimizationSummary, optLabel }

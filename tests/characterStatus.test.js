@@ -158,3 +158,23 @@ test('캐릭터와 알림 목소리 분리·옷: 사용자 줄과 요약', () =>
   ])
   expect(lines.slice(2)).toEqual(['🔈 알림 목소리 설정: 캐릭터 2명 · 기본 목소리 1명', '👗 옷: 다래 프릴 잠옷 원피스 2 · 시엘 기본 옷 1'])
 })
+
+test('미니게임: 게임마다 사람 수·판·끝까지·시간·부탁 비율, 많이 한 순, 값 없는 사용자·시작 0판은 뺌', () => {
+  const { minigameSummary } = require('../modules/ownerStatus')
+  const G = (minigames) => ({ s: S({ pack: '', minigames }) })
+  expect(minigameSummary([
+    G({ num: { start: 3, done: 1, seconds: 3600, asked: 1 }, pairs: { start: 10, done: 9, seconds: 2880, asked: 5 } }),
+    G({ num: { start: 1, done: 1, seconds: 1259, asked: 0 }, pop: { start: 0, done: 0, seconds: 0, asked: 0 } }),
+    G({ fen: { start: 1 } }), // 깨져서 빠진 값은 0으로
+    G({ sea: { start: 1, done: 1, seconds: 7200, asked: 1 } }),
+    G(undefined),
+    { s: S(null) }
+  ])).toEqual([
+    '🎮 미니게임(지금까지 합):',
+    '· 짝 맞추기 1명 · 10판 · 끝까지 90% · 48분 · 부탁 50%',
+    '· 숫자 채우기 2명 · 4판 · 끝까지 50% · 1시간 20분 · 부탁 25%',
+    '· 울타리 잇기 1명 · 1판 · 끝까지 0% · 1분 미만 · 부탁 0%',
+    '· 동행 자리 찾기 1명 · 1판 · 끝까지 100% · 2시간 · 부탁 100%'
+  ])
+  expect(minigameSummary([G({ num: { start: 0 } }), G(undefined)])).toEqual([]) // 아무도 안 했으면 칸 없음
+})

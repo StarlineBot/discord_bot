@@ -27,7 +27,7 @@ test('애드온 요약: 어제 0시부터 쓴 인원 중심, 7일 인원은 덧�
   const users = [
     user('가', '2026-12-21T00:00:00', { buff: '2026-12-21', halo: '2026-12-20' }, { pack: dare, alertVoice: false, outfit: 'frill_pajama' }, { cpu: true, layout: 'focus' }),
     user('나', '2026-12-22T01:00:00', { buff: '2026-12-22' }, { pack: dare, alertVoice: true, outfit: '' }, null, '2026-12-21T20:00:00'), // 자정 넘겨 쓴 사람도 셈
-    user('다', '2026-12-20T23:59:00', { buff: '2026-12-20', fps: '2026-12-20' }, { pack: '화난 여성', outfit: 'lab' }), // 그저께 → 7일에만
+    user('다', '2026-12-20T23:59:00', { buff: '2026-12-20', fps: '2026-12-20' }, { pack: '화난 여성', outfit: 'lab', minigames: { num: { start: 4, done: 3, seconds: 600, asked: 1 } } }), // 그저께 → 7일에만
     user('오래전', '2026-12-01T00:00:00', { cursor: '2026-12-01' }, { pack: '차분한 남성' })
   ]
   const e = buildAddonDigest(users, [guest('2026-12-21T12:00:00', { halo: '2026-12-21' })], NOW).embeds[0].data
@@ -42,6 +42,7 @@ test('애드온 요약: 어제 0시부터 쓴 인원 중심, 7일 인원은 덧�
     '알림 목소리 설정: 캐릭터 1명 · 기본 목소리 1명',
     'CPU 1명 (100%)',
     '배치: focus 1명',
+    '**🎮 미니게임 (최근 7일 접속자의 지금까지 합)**\n· 숫자 채우기 1명 · 4판 · 끝까지 75% · 10분 · 부탁 25%',
     '📦 버전: v0.77.1 3명'
   ]) expect(d).toContain(text)
   expect(d).not.toMatch(/레나|이안|guest-|커서 효과 · 7일/)
@@ -49,9 +50,10 @@ test('애드온 요약: 어제 0시부터 쓴 인원 중심, 7일 인원은 덧�
 })
 
 test('종류가 많아도 애드온 몫 글자 수를 넘지 않고, 아무도 없어도 만들어진다', () => {
-  const many = Array.from({ length: 300 }, (_, i) => user(`사용자이름${i}`, '2026-12-22T08:00:00', { [`새기능이름${i}`]: '2026-12-22' }, { pack: `팩${i}`, outfit: `옷${i}`, alertVoice: true }, { cpu: true, layout: `배치${i}` }, '2026-12-22T08:00:00'))
+  const many = Array.from({ length: 300 }, (_, i) => user(`사용자이름${i}`, '2026-12-22T08:00:00', { [`새기능이름${i}`]: '2026-12-22' }, { pack: `팩${i}`, outfit: `옷${i}`, alertVoice: true, minigames: { num: { start: 999, done: 500, seconds: 99999, asked: 1 }, fen: { start: 999, seconds: 99999 } } }, { cpu: true, layout: `배치${i}` }, '2026-12-22T08:00:00'))
   const d = buildAddonDigest(many, [], NOW).embeds[0].data.description
   expect(d.length).toBeLessThanOrEqual(2600)
+  expect(d).toContain('🎮 미니게임')
   expect(buildAddonDigest([], [], NOW).embeds[0].data.description).toContain('최근 7일 **0명**')
 })
 

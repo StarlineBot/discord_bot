@@ -118,3 +118,24 @@ def test_backfill_character_added_later(settings):
         {"voice": {"pack": "발랄한 여성"}, "character": {"affinity": {"모나": {"value": 12}}, "outfit": {"모나": "hoodie"}}}))
     create_app(settings, FakeDiscord())
     assert db.get_settings("1")["character"] == {"pack": "발랄한 여성", "affinity": 12, "alertVoice": True, "outfit": "hoodie"}
+
+
+def test_minigame_plays(client):
+    good = {"start": 12, "done": 9, "seconds": 2880, "asked": 3}
+    c = cfg(pack="")  # 캐릭터를 안 골라도 저장
+    c["character"]["minigamePlays"] = {
+        "num": good, "unknown": good, "fen": "x", "pop": {"start": -1, "done": 1.5, "seconds": True, "asked": "3"},
+        "sea": {"start": 2, "done": -1, "seconds": 10**12}, "catch": {"start": 0, "done": 0, "seconds": 0, "asked": 0}}
+    want = {"num": good, "sea": {"start": 2}, "catch": {"start": 0, "done": 0, "seconds": 0, "asked": 0}}
+    assert extract_character(c) == {"pack": "", "pet": True, "minigames": want}  # 깨진 값만 빠지고 다른 값은 그대로
+    for bad in (None, [], "x", {}):  # 예전 앱(값 없음)·깨진 값
+        c["character"]["minigamePlays"] = bad
+        assert extract_character(c) == {"pack": "", "pet": True}, bad
+
+    c["character"]["minigamePlays"] = {"num": good}
+    token, _ = login(client)
+    assert client.put("/settings", content=bundle(c), headers={**auth(token), "If-Match": "0"}).status_code == 200
+    assert client.put("/guest/settings", content=bundle(c), headers={"X-Install-Id": "a" * 32}).status_code == 204
+    local = TestClient(client.app, client=("127.0.0.1", 50000)).get("/internal/users").json()
+    assert local["users"][0]["settings"]["character"]["minigames"] == {"num": good}
+    assert local["guests"][0]["character"]["minigames"] == {"num": good}

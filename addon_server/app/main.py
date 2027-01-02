@@ -20,6 +20,7 @@ from urllib.parse import urlencode
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
+from . import boss_kills
 from .bundle import BundleError, inspect_bundle
 from .config import Settings, load_settings
 from .db import Database
@@ -53,10 +54,10 @@ def _local_redirect(port: int, **params: str) -> RedirectResponse:
 
 
 class _HideGuestAccess(logging.Filter):
-    """uvicorn 접근 로그에서 /guest/ 요청을 뺀다(비로그인 경로는 IP를 남기지 않음 — 명세 3.4.3)."""
+    """uvicorn 접근 로그에서 /guest/ ·/boss-kills 요청을 뺀다(IP를 남기지 않음 — 명세 3.4.3, 보스 처치 기록)."""
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args if isinstance(record.args, tuple) else ()
-        return not (len(args) >= 3 and str(args[2]).startswith("/guest/"))
+        return not (len(args) >= 3 and str(args[2]).startswith(("/guest/", "/boss-kills")))
 
 
 def create_app(settings: Settings | None = None, discord: DiscordOAuth | None = None) -> FastAPI:
@@ -75,6 +76,8 @@ def create_app(settings: Settings | None = None, discord: DiscordOAuth | None = 
     upload_locks: dict[str, asyncio.Lock] = {}
     guest_install_limiter = RateLimiter(1, window=GUEST_INSTALL_WINDOW)
     guest_total_limiter = RateLimiter(GUEST_RATE_PER_MIN)
+    kill_sender_limiter = RateLimiter(boss_kills.RATE_PER_SENDER)
+    kill_total_limiter = RateLimiter(boss_kills.RATE_TOTAL)
     access_log = logging.getLogger("uvicorn.access")
     if not any(isinstance(f, _HideGuestAccess) for f in access_log.filters):
         access_log.addFilter(_HideGuestAccess())
@@ -82,6 +85,7 @@ def create_app(settings: Settings | None = None, discord: DiscordOAuth | None = 
     app = FastAPI(title="섯다라인 애드온 서버", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.db, app.state.signer = settings, db, signer
     app.state.guest_install_limiter, app.state.guest_total_limiter = guest_install_limiter, guest_total_limiter
+    app.state.kill_sender_limiter, app.state.kill_total_limiter = kill_sender_limiter, kill_total_limiter
 
     def tier_of(discord_id: str) -> str:
         return "creator" if discord_id in settings.creator_ids else "user"
@@ -143,6 +147,11 @@ def create_app(settings: Settings | None = None, discord: DiscordOAuth | None = 
                    "character": json.loads(g["character"]) if g["character"] else None,
                    "optimization": json.loads(g["optimization"]) if g["optimization"] else None} for g in grows]
         return {"users": users, "guests": guests}
+
+    @app.get("/internal/boss-kills", dependencies=[Depends(local_only)])
+    def internal_boss_kills():
+        """봇 제작자 '!현황 dps' 용 — 최근 보스 처치 기록."""
+        return {"kills": db.list_boss_kills(boss_kills.LIST_LIMIT)}
 
     @app.get("/health")
     def health():
@@ -315,6 +324,35 @@ def create_app(settings: Settings | None = None, discord: DiscordOAuth | None = 
         db.save_guest(install_id, resolution=resolution if RESOLUTION_RE.match(resolution or "") else None,
                       size=len(body), features=info.features, app=info.app, max_rows=GUEST_MAX_ROWS,
                       character=info.character, optimization=info.optimization)
+        return Response(status_code=204)
+
+    # ── 보스 처치 기록 ──
+    def kill_sender(request: Request) -> tuple[str | None, str | None]:
+        """올린 애드온 사용자 (user_id, install_id) — 하나만 채움. 토큰을 보냈는데 틀리면 비로그인으로 넘기지 않고 401."""
+        if request.headers.get("authorization"):
+            sender = (current_user(request)["discord_id"], None)
+        else:
+            install_id = (request.headers.get("x-install-id") or "").strip()
+            if not INSTALL_RE.match(install_id):
+                raise HTTPException(400, "X-Install-Id 형식이 올바르지 않아요")
+            sender = (None, install_id)
+        key = f"user:{sender[0]}" if sender[0] else f"install:{sender[1]}"
+        if not kill_sender_limiter.hit(key) or not kill_total_limiter.hit("all"):
+            raise HTTPException(429, "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.")
+        return sender
+
+    @app.post("/boss-kills", status_code=204)
+    async def post_boss_kill(request: Request, sender: tuple = Depends(kill_sender)):
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > boss_kills.MAX_BODY_BYTES:
+                raise HTTPException(413, "본문은 4KB까지예요")
+        try:
+            kill = boss_kills.parse_kill(bytes(body))
+        except boss_kills.KillError as e:
+            raise HTTPException(422, str(e)) from e
+        db.save_boss_kill(kill, user_id=sender[0], install_id=sender[1], max_rows=boss_kills.MAX_ROWS)
         return Response(status_code=204)
 
     return app

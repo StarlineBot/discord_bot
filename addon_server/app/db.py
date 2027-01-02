@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .boss_kills import BossKill
 from .bundle import CHARACTER_KEYS
 
 SCHEMA = """
@@ -44,6 +45,19 @@ CREATE TABLE IF NOT EXISTS guests (
   app        TEXT
 );
 CREATE INDEX IF NOT EXISTS guests_updated ON guests(updated);
+-- 보스 처치 기록(사용자 결정 01-02, 봇 '!현황 dps'). 올린 애드온 사용자만 남기고(user_id·install_id 중 하나만)
+-- 함께한 파티원은 인원수까지만. IP 없음.
+CREATE TABLE IF NOT EXISTS boss_kills (
+  id         TEXT PRIMARY KEY,               -- 앱이 처치마다 만든 무작위 hex(다시 보내도 한 번만 저장)
+  received   TEXT NOT NULL,
+  user_id    TEXT,                           -- 로그인
+  install_id TEXT,                           -- 비로그인
+  boss       TEXT NOT NULL,
+  party      INTEGER,                        -- 인원수, 모르면 NULL
+  seconds    REAL NOT NULL,
+  hp         INTEGER NOT NULL,
+  app        TEXT
+);
 """
 
 # 기존 DB에 나중에 추가된 컬럼: (테이블, 컬럼, 정의). 시작할 때 없으면 ALTER TABLE ADD COLUMN.
@@ -184,6 +198,23 @@ class Database:
             out["character"] = json.loads(out["character"]) if out.get("character") else None
             out["optimization"] = json.loads(out["optimization"]) if out.get("optimization") else None
             return out
+
+    def save_boss_kill(self, kill: BossKill, *, user_id: str | None, install_id: str | None, max_rows: int) -> None:
+        """같은 id면 아무것도 안 함. 행이 max_rows를 넘으면 먼저 받은 것부터 지운다(rowid = 받은 순서)."""
+        with self.connect() as conn:
+            conn.execute(
+                """INSERT OR IGNORE INTO boss_kills(id, received, user_id, install_id, boss, party, seconds, hp, app)
+                   VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (kill.id, now_iso(), user_id, install_id, kill.boss, kill.party, kill.seconds, kill.hp, kill.app))
+            conn.execute("DELETE FROM boss_kills WHERE rowid <= (SELECT MAX(rowid) FROM boss_kills) - ?", (max_rows,))
+
+    def list_boss_kills(self, limit: int) -> list[dict]:
+        """최근 받은 것부터. 로그인 사용자는 이름도."""
+        with self.connect() as conn:
+            return [dict(r) for r in conn.execute(
+                """SELECT k.received, k.user_id, k.install_id, u.name, k.boss, k.party, k.seconds, k.hp, k.app
+                   FROM boss_kills k LEFT JOIN users u ON u.discord_id = k.user_id
+                   ORDER BY k.rowid DESC LIMIT ?""", (limit,))]
 
     def settings_missing_character(self) -> list[str]:
         """캐릭터 현황 칸이 비었거나, 캐릭터를 골랐는데 알림 목소리·옷이 없거나(그 값을 뽑기 전에 올림),

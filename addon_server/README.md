@@ -80,6 +80,13 @@
 |---|---|
 | `GET /health` | `{"ok": true}` — 인증 없음, 운영 확인용 |
 | `PUT /guest/settings?resolution=<2560x1440>` | **비로그인 설정 올리기**(명세 3.4.3, 사용 현황 보기용) — 토큰 없음, 헤더 `X-Install-Id: <16~32자 소문자 hex>`, 본문 ZIP. 성공 `204` |
+| `POST /boss-kills` | **보스 처치 기록**(봇 `!현황 dps`용) — 본문 JSON(4KB까지). 로그인은 `Authorization: Bearer`, 비로그인은 `X-Install-Id`. 성공 `204` |
+| `GET /internal/users` · `GET /internal/boss-kills` | VM 안의 봇 전용(밖에서는 403) |
+
+`POST /boss-kills`:
+- 본문: `id`(처치마다 무작위 32자 hex — 같은 id를 다시 보내면 저장하지 않고 204), `boss`(`[a-z0-9_]{1,40}`), `party`(1~8 또는 null = 모름), `seconds`(10~7200), `hp`(1~10^12 정수), `app`(앱 버전, 형식이 틀리면 비워 둠). 모르는 칸은 저장하지 않습니다.
+- **올린 애드온 사용자만 남깁니다**: 로그인은 `user_id`, 비로그인은 `install_id`. 함께한 파티원은 인원수까지만. IP는 DB·접근 로그에 남기지 않습니다.
+- 오류: 400 = 토큰이 없고 `X-Install-Id`도 없거나 틀림, 401 = 틀린 토큰(비로그인으로 넘기지 않음), 413, 422 = 값이 틀림, 429 = 사용자(설치)당 1분 10회·전체 1분 300회 초과(앱은 나중에 다시). 20만 행을 넘으면 오래된 것부터 지웁니다.
 
 `PUT /guest/settings`:
 - 묶음 검사는 `PUT /settings`와 같음(400 = `X-Install-Id` 형식 틀림, 413·422 같음). 요청 제한: 설치당 10분에 1회, 전체 분당 300회(넘으면 429 — 앱은 다음 차례에 다시).
@@ -90,6 +97,7 @@
 `data/addon.sqlite3`. 시각은 모두 UTC ISO8601(`2026-11-11T01:02:03Z`)입니다.
 - `users(discord_id PK, name, created, last_seen, logged_out, tier, status)`
 - `guests(install_id PK, updated, resolution, size, features JSON, app, character JSON, optimization JSON)` — 비로그인(3.4.3). 묶음·IP·PC 이름 없음.
+- `boss_kills(id PK, received, user_id, install_id, boss, party, seconds, hp, app)` — DPS = `hp ÷ seconds`. `user_id`·`install_id` 중 하나만 채움.
 - `settings(discord_id PK, rev, updated, device, resolution, size, features JSON, app, character JSON, optimization JSON)` — `app`은 묶음 `sync.json`의 앱 버전(없거나 형식이 틀리면 NULL). 나중에 추가된 컬럼은 `db.py`의 `MIGRATIONS`가 서버 시작 때 `ALTER TABLE`로 붙인다.
 
 ---

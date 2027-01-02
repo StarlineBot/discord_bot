@@ -186,6 +186,14 @@ def extract_character(cfg: dict) -> dict:
     return out
 
 
+def clean_app(app) -> str | None:
+    """앱 버전 글자. 형식이 틀리면 None."""
+    if not isinstance(app, str):
+        return None
+    app = app.strip()
+    return app if app and len(app) <= MAX_APP_LEN and APP_RE.match(app) else None
+
+
 def _read_app_version(zf: zipfile.ZipFile) -> str | None:
     """sync.json의 "app" 값. 파일이 없거나·크거나·JSON이 아니거나·형식이 틀리면 None(업로드는 거절하지 않음)."""
     try:
@@ -199,13 +207,7 @@ def _read_app_version(zf: zipfile.ZipFile) -> str | None:
         meta = json.loads(raw.decode("utf-8"))
     except (KeyError, zipfile.BadZipFile, RuntimeError, OSError, EOFError, UnicodeDecodeError, ValueError):
         return None
-    app = meta.get("app") if isinstance(meta, dict) else None
-    if not isinstance(app, str):
-        return None
-    app = app.strip()
-    if not app or len(app) > MAX_APP_LEN or not APP_RE.match(app):
-        return None
-    return app
+    return clean_app(meta.get("app")) if isinstance(meta, dict) else None
 
 
 def inspect_bundle(data: bytes) -> BundleInfo:
